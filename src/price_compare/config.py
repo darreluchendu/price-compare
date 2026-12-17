@@ -1,0 +1,56 @@
+"""Application settings. Env vars use the PC_ prefix; secrets never hardcode."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+@dataclass(frozen=True)
+class SourceConfig:
+    name: str
+    kind: str  # mcp | html | api
+    daily_call_budget: int | None = None
+
+
+# Registry per ADR 0003 (amended by ADR 0006 for HUKD). Amazon/Which? excluded; Keepa deferred.
+SOURCE_REGISTRY: dict[str, SourceConfig] = {
+    "idealo": SourceConfig("idealo", "mcp", daily_call_budget=500),
+    "pricespy": SourceConfig("pricespy", "html"),
+    "ocuk": SourceConfig("ocuk", "html"),
+    "currys": SourceConfig("currys", "html"),
+    "scan": SourceConfig("scan", "html"),
+    "serpapi": SourceConfig("serpapi", "api"),
+    # Low volume per ADR 0006 mitigation 2.
+    "hukd": SourceConfig("hukd", "html", daily_call_budget=50),
+}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="PC_", env_file=".env", extra="ignore")
+
+    data_dir: Path = Path("data")
+    discord_webhook_url: str | None = None
+    idealo_daily_call_budget: int = 500
+    poll_interval_minutes: int = 60
+    # Own UA per ADR 0006 mitigation 2 — never impersonate a blocked bot UA.
+    user_agent: str = "price-compare/0.1 (personal deal tracker)"
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "price_compare.sqlite"
+
+    @property
+    def db_url(self) -> str:
+        return f"sqlite:///{self.db_path.as_posix()}"
+
+    @property
+    def scheduler_db_path(self) -> Path:
+        # Separate file from the app DB to keep the APScheduler jobstore writer isolated.
+        return self.data_dir / "apscheduler.sqlite"
+
+    @property
+    def scheduler_db_url(self) -> str:
+        return f"sqlite:///{self.scheduler_db_path.as_posix()}"
