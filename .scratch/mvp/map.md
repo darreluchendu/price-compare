@@ -27,6 +27,7 @@ A running personal price-comparison & recommendation tool in this repo: on-deman
 - HUKD ingestion (issues/11) — gate FAILED 2026-12-17 (GTC §4.1 misuse clause; no official RSS/API; AI-UA robots blocks; research/11-hukd-tos-validation.md); **owner chose override**: ingestion proceeds under ADR 0006 mitigations (robots-allowed paths only, own UA low volume, links/facts/scores only, evidence rows, kill switch). Ticket un-parked, blocked by 09.
 - [Core platform](issues/07-core-platform.md) — BUILT 2026-12-17: uv/py3.13 src layout, 7-table schema (offer.evidence_id NOT NULL = ADR 0002 structural), alembic migration, FastAPI health, APScheduler jobstore skeleton, verifier interface + price-consistency check; ruff/mypy-strict/pytest green, smoke-tested. Next: 08 sources.
 - [Sources](issues/08-sources.md) — BUILT + live-verified 2026-12-17 (resolved): 6 adapters (idealo MCP-OAuth, PriceSpy categories, OcUK JSON-LD, Currys, Scan DOM, SerpAPI) on shared Adapter protocol; store_offers→Evidence+Offer+PriceHistory; CallBudget + SourceCallLog migration; 18 fixture tests green, ruff/mypy clean. Live: ocuk £699.95, pricespy 21 offers, currys £269, scan £178.99. idealo/SerpAPI await owner credentials (non-blocking). Next: 09 matching.
+- [Matching, scoring, landed cost, alerts, digest](issues/09-matching-alerts.md) — BUILT 2026-12-17 (resolved): deterministic matcher (GTIN→MPN→attribute-score fallback, ADR 0007), per-category YAML scoring config (config/scoring/monitors.yaml), UK landed cost (≤£135 seller-VAT; >£135 import VAT+duty, HS8528 0%) with evidence row, DiscountClaim/LandedCost verifiers added to price-consistency, guarded alert pipeline (cooldown+expiry+pre-fire re-fetch, fail-closed, failed sends retryable, real-HTTP webhook test), stored-rows-only daily digest, LLM intent/explainer edges (Pydantic AI ↔ strata json_schema, offline-tested). 38 new tests, ruff/mypy-strict/pytest green (56 total). Live Discord webhook awaits owner URL. Next: 10 UI (11 HUKD unblocked).
 
 ## Not yet specified
 
@@ -37,10 +38,10 @@ Cleared into execution tickets 2026-12-17:
 - LLM edge design (intent-parser schema, explainer prompts, verifier rules) → `issues/09-matching-alerts.md`; runtime locked in ADR 0004 (llama-swap/strata), concrete model chosen at build time via `strata bench`.
 - HUKD ToS/robots validation (gate for `issues/11-hukd.md`) → run inline before that ticket starts.
 
+Cleared into ticket 09 (built 2026-12-17, ADR 0007 + issues/09 design section): watchlist mechanics (cooldown 24h / expiry 72h / min-discount-vs-history 5% guardrails in config/scoring/monitors.yaml; alert content = price+target+URL+evidence+expiry) and cross-border landed-cost folding (landed_cost.py, evidence row per computation).
+
 Still open (owned by execution tickets):
 
-- Watchlist mechanics: snapshot cadence, fake-discount window, Discord alert content/format → ticket 09 specifies during design.
-- Cross-border landed-cost handling in scoring: import-VAT rules verified (ticket 03 / ADR 0003); folding into the scoring design → ticket 09.
 - Web UI scope and pages (needs the core pipeline working).
 - SerpAPI purchase decision (needs source research verdicts).
 - MVP build order + execution tickets (graduates once stack/category locked).

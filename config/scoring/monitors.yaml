@@ -1,0 +1,19 @@
+# Per-category scoring + guardrail config (ADR 0007). Prices in minor units (pence).
+category: monitors
+
+landed_cost:
+  vat_threshold_minor: 13500 # <= £135: seller collects UK VAT at sale, no import charge
+  import_vat_rate: 0.20
+  # Duty by HS heading, percent. Monitors (HS 8528) = 0% UKGT; TV reception = 14%.
+  duty_rates_percent:
+    "8528": 0.0
+    default: 0.0
+
+scoring_weights:
+  price: 0.7
+  attribute: 0.3
+
+alerts:
+  cooldown_hours: 24 # exactly-once guard window per watchlist item
+  default_expiry_hours: 72 # deal considered expired after this
+  min_discount_pct_vs_history: 5.0 # discount guardrail: claim must beat history by this much

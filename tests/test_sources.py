@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -96,7 +98,7 @@ def test_idealo_to_parsed_offer() -> None:
     assert offer.retailer == "Argos"
 
 
-def test_idealo_tokens_roundtrip(tmp_path) -> None:
+def test_idealo_tokens_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "tokens.json"
     tokens = idealo.Tokens(access_token="a", refresh_token="r", expires_at=1.0, client_id="c")
     idealo.save_tokens(tokens, path)
@@ -136,7 +138,7 @@ def test_serpapi_price_text_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture()
-def session() -> Session:
+def session() -> Iterator[Session]:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as s:
