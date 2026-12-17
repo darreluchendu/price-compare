@@ -23,14 +23,21 @@ A running personal price-comparison & recommendation tool in this repo: on-deman
 - [Other useful functionality for a personal deal-hunting tool](issues/04-useful-functionality.md) — 15 candidates cited; shortlist: HUKD ingestion + watchlist matcher + daily digest + real-discount badge + cross-border landed-cost check, with expiry tracking and pre-alert re-check as guardrails.
 - [Source feasibility and terms](issues/03-source-feasibility.md) — idealo official MCP Trial (free, 500 calls/day) is the primary aggregator; PriceSpy low-volume polling (ToS personal-use only); OcUK JSON-LD + Currys/Scan Crawlee as retailer adapters; SerpAPI Free/$25 for Google Shopping; Amazon/Which? avoided (ToS bans); Keepa paid-only ≥€49/mo deferred. UK landed cost: ≤£135 seller-collected VAT, >£135 import VAT+duty, monitors 0% duty (HS 8528). Findings: research/03-source-feasibility.md.
 - [oh-my-pi plugins for this project and the dev workspace](issues/06-omp-plugins.md) — workspace already well-equipped (ai-workspace skills + task-guard + omp built-ins); no installs now. At build time: `playwright` (+ optional `logfire`) from the official Claude-compatible marketplace; paid scraping-SaaS plugins skipped (ToS risk vs ticket 03 stance); custom extensions/hooks deferred until friction shows. Findings: research/06-omp-plugins.md.
+- [Lock the stack and pilot category](issues/05-lock-stack-and-category.md) — grilled + confirmed with owner 2026-12-17: Python 3.13+uv / FastAPI+Jinja2+htmx / SQLite+SQLAlchemy2.0+Alembic / Crawlee-Playwright / APScheduler / Pydantic AI↔Strata json_schema; pilot = 4K monitors; sources idealo→PriceSpy+OcUK→Currys/Scan+SerpAPI (HUKD in MVP, gated on ToS check); landed-cost + guardrails in MVP; edges on existing llama-swap/strata (model benched at build time). ADRs 0001–0005 in docs/adr/; execution tickets issues/07–11.
 
 ## Not yet specified
 
-- Exact data schema + adapter interface for the chosen stack (needs the stack lock).
-- Matching strategy for the pilot category (GTIN/MPN availability, tiebreaks) and its scoring features / per-category YAML config (needs category + schema).
-- LLM edge design: intent-parser schema, explainer prompts, verifier rules; which local model/runtime serves them (needs stack lock; llama-swap already hosts local models on this box).
-- Watchlist mechanics: snapshot cadence, fake-discount window, Discord alert content/format (needs category + schema; partly informed by the features research).
-- Cross-border landed-cost handling in scoring (import-VAT rules verified by source research, then folded into scoring design).
+Cleared into execution tickets 2026-12-17:
+
+- Exact data schema + adapter interface → `issues/07-core-platform.md` (schema/models/migrations) + `issues/08-sources.md` (adapter interface).
+- Matching strategy for 4K monitors (GTIN/MPN availability, tiebreaks), scoring features / per-category YAML → `issues/09-matching-alerts.md`.
+- LLM edge design (intent-parser schema, explainer prompts, verifier rules) → `issues/09-matching-alerts.md`; runtime locked in ADR 0004 (llama-swap/strata), concrete model chosen at build time via `strata bench`.
+- HUKD ToS/robots validation (gate for `issues/11-hukd.md`) → run inline before that ticket starts.
+
+Still open (owned by execution tickets):
+
+- Watchlist mechanics: snapshot cadence, fake-discount window, Discord alert content/format → ticket 09 specifies during design.
+- Cross-border landed-cost handling in scoring: import-VAT rules verified (ticket 03 / ADR 0003); folding into the scoring design → ticket 09.
 - Web UI scope and pages (needs the core pipeline working).
 - SerpAPI purchase decision (needs source research verdicts).
 - MVP build order + execution tickets (graduates once stack/category locked).
