@@ -25,6 +25,10 @@ A running personal price-comparison & recommendation tool in this repo: on-deman
 - [oh-my-pi plugins for this project and the dev workspace](issues/06-omp-plugins.md) — workspace already well-equipped (ai-workspace skills + task-guard + omp built-ins); no installs now. At build time: `playwright` (+ optional `logfire`) from the official Claude-compatible marketplace; paid scraping-SaaS plugins skipped (ToS risk vs ticket 03 stance); custom extensions/hooks deferred until friction shows. Findings: research/06-omp-plugins.md.
 - [Lock the stack and pilot category](issues/05-lock-stack-and-category.md) — grilled + confirmed with owner 2026-12-17: Python 3.13+uv / FastAPI+Jinja2+htmx / SQLite+SQLAlchemy2.0+Alembic / Crawlee-Playwright / APScheduler / Pydantic AI↔Strata json_schema; pilot = 4K monitors; sources idealo→PriceSpy+OcUK→Currys/Scan+SerpAPI (HUKD in MVP, gated on ToS check); landed-cost + guardrails in MVP; edges on existing llama-swap/strata (model benched at build time). ADRs 0001–0005 in docs/adr/; execution tickets issues/07–11.
 
+## Parked
+
+- HUKD ingestion (issues/11): gate FAILED 2026-12-17 against the ADR 0003 stance — GTC §4.1 deems unauthorised reproduction/copying of Platform Offers misuse; no official RSS/API channel; robots.txt blocks all listed AI/agent UAs (generic-UA deal pages allowed, but terms conflict). Parked pending owner decision: close / inbox-alert ingestion / manual paste / licensing / stance override. Findings: research/11-hukd-tos-validation.md. Recommendation: close, or inbox ingestion if the HUKD signal is wanted.
+
 ## Not yet specified
 
 Cleared into execution tickets 2026-12-17:
