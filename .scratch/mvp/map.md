@@ -1,0 +1,38 @@
+# Wayfinder map: price-compare MVP
+
+## Destination
+
+A running personal price-comparison & recommendation tool in this repo: on-demand "best product under budget" queries plus a watchlist with price history, fake-discount detection and Discord alerts, plus a minimal web UI — one pilot category, 3–5 source adapters, evidence-traceable recommendations, deterministic core with LLM only at the edges. Sources: any retailer that ships to the UK (amended 2026-12-17; the handoff said UK-only), landed cost includes delivery + import charges.
+
+## Notes
+
+- Domain: personal deal-hunting tool. Owner is the sole user — a software developer hunting the best/cheapest deals and wanting to stay current on the best deals on the internet.
+- **Execution is in scope** (owner instruction 2026-12-17): this effort overrides wayfinder's plan-only default — the map carries build work through to a running MVP, not just decisions.
+- Owner wants a modern stack with cutting-edge best practices and learning value; the handoff's proposed stack (Python + SQLite + Playwright + FastAPI/Streamlit) is a candidate, not a constraint — see ticket "Best modern stack for the goal".
+- Skills every session: /grilling + /domain-modeling for decision tickets; the /research skill for research tickets. Hard rules bind all work — see docs/handoff.md ("Hard rules"): LLM never produces prices or facts; every user-visible claim is an evidence row; a verifier checks numbers before render; ranking is commission-independent; store links/facts/scores, not copied review text.
+- Settled at charting (2026-12-17): destination above; MVP includes both modes + alerts + minimal web UI; alerts via Discord webhook; category-agnostic architecture with one evidence-chosen pilot category (owner has no preference); repo = price-compare, local-markdown tracker in .scratch/mvp/.
+- Research assets live in .scratch/mvp/research/NN-<slug>.md; parallel research agents write files without git operations — resolutions get committed with their ticket updates.
+- Owner also wants oh-my-pi plugins/extensions that help this project and improve the dev workspace generally — see ticket "oh-my-pi plugins for this project and the dev workspace" (instrumental research; does not gate the stack lock).
+
+## Decisions so far
+
+<!-- one line per closed ticket: enough to judge relevance, then zoom the link for the detail the ticket holds -->
+
+## Not yet specified
+
+- Exact data schema + adapter interface for the chosen stack (needs the stack lock).
+- Matching strategy for the pilot category (GTIN/MPN availability, tiebreaks) and its scoring features / per-category YAML config (needs category + schema).
+- LLM edge design: intent-parser schema, explainer prompts, verifier rules; which local model/runtime serves them (needs stack lock; llama-swap already hosts local models on this box).
+- Watchlist mechanics: snapshot cadence, fake-discount window, Discord alert content/format (needs category + schema; partly informed by the features research).
+- Cross-border landed-cost handling in scoring (import-VAT rules verified by source research, then folded into scoring design).
+- Web UI scope and pages (needs the core pipeline working).
+- SerpAPI purchase decision (needs source research verdicts).
+- MVP build order + execution tickets (graduates once stack/category locked).
+
+## Out of scope
+
+- Public or multi-user product; affiliate, disclosure or redistribution obligations — personal tool only (handoff, Decided).
+- Retailers that do not ship to the UK.
+- Categories beyond the one pilot (post-destination; architecture stays category-agnostic so more can be added as a later effort).
+- Mobile/native apps.
+- More than 3–5 source adapters in the MVP.
