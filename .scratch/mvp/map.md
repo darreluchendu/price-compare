@@ -18,6 +18,9 @@ A running personal price-comparison & recommendation tool in this repo: on-deman
 
 <!-- one line per closed ticket: enough to judge relevance, then zoom the link for the detail the ticket holds -->
 
+- [Pilot category for the MVP](issues/02-pilot-category.md) — 4K monitors (runners-up GPUs, SSDs): cleanest variant structure, deepest review ecosystem (RTINGS/Which?), structured spec sheets on PriceSpy/idealo, high volatility; suggested MVP sources PriceSpy + idealo + Scan + Ebuyer + OcUK/Currys.
+- [Other useful functionality for a personal deal-hunting tool](issues/04-useful-functionality.md) — 15 candidates cited; shortlist: HUKD ingestion + watchlist matcher + daily digest + real-discount badge + cross-border landed-cost check, with expiry tracking and pre-alert re-check as guardrails.
+
 ## Not yet specified
 
 - Exact data schema + adapter interface for the chosen stack (needs the stack lock).
