@@ -18,6 +18,7 @@ A running personal price-comparison & recommendation tool in this repo: on-deman
 
 <!-- one line per closed ticket: enough to judge relevance, then zoom the link for the detail the ticket holds -->
 
+- [Best modern stack for the goal](issues/01-best-modern-stack.md) — Python 3.13 + uv · FastAPI + Jinja2 + htmx · SQLite + SQLAlchemy 2.0/Alembic · Crawlee (Playwright; Patchright→Camoufox fallback) · APScheduler · Pydantic AI ↔ Strata json_schema (validate-after-generate — design retries); TS-on-Node runner-up documented.
 - [Pilot category for the MVP](issues/02-pilot-category.md) — 4K monitors (runners-up GPUs, SSDs): cleanest variant structure, deepest review ecosystem (RTINGS/Which?), structured spec sheets on PriceSpy/idealo, high volatility; suggested MVP sources PriceSpy + idealo + Scan + Ebuyer + OcUK/Currys.
 - [Other useful functionality for a personal deal-hunting tool](issues/04-useful-functionality.md) — 15 candidates cited; shortlist: HUKD ingestion + watchlist matcher + daily digest + real-discount badge + cross-border landed-cost check, with expiry tracking and pre-alert re-check as guardrails.
 
