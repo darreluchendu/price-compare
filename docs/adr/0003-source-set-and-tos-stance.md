@@ -1,6 +1,7 @@
 # 0003 — Source set and ToS-respecting stance
 
 Status: accepted (2026-12-17, ticket .scratch/mvp/issues/05-lock-stack-and-category.md)
+Amended: ADR 0006 (2026-12-17) — HUKD ingestion proceeds by owner override despite the failed ToS gate; all other positions in this ADR unchanged.
 
 ## Context
 
@@ -18,7 +19,7 @@ MVP source set, built in this order:
 
 Explicitly avoided: **Amazon** and **Which?** (ToS bans on robots/crawlers/scripts; paywall). **Keepa** deferred (paid-only, ≥€49/mo). Paid scraping SaaS (Bright Data, Firecrawl, Zyte, Nimble — see research 06) rejected as default: bot-detection bypass conflicts with this stance; revisit only on a source wall, and only after checking vendor ToS against these rules.
 
-**HUKD** (UK deals community) is in MVP scope per owner decision, gated on a ToS/robots validation performed before its build ticket executes.
+**HUKD** (UK deals community) is in MVP scope per owner decision, gated on a ToS/robots validation performed before its build ticket executes. *Update 2026-12-17: the gate failed (GTC §4.1 misuse clause; no official channel; AI-UA blocks — see `research/11-hukd-tos-validation.md`); the owner chose to override, recorded in ADR 0006 with mitigations.*
 
 Cross-cutting rules: low-frequency polling, robots compliance where applicable, per-source fetch ladder (JSON-LD → HTML parser → browser), stealth escalation (Patchright → Camoufox) only for a source that actually blocks.
 
