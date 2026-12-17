@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -126,6 +126,17 @@ class WatchlistItem(Base):
     alerts: Mapped[list[Alert]] = relationship(
         back_populates="watchlist_item", cascade="all, delete-orphan"
     )
+
+
+class SourceCallLog(Base):
+    """Per-source daily call counter (ADR 0003 budgets; idealo Trial 500/day)."""
+
+    __tablename__ = "source_call_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Alert(Base):

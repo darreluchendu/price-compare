@@ -1,0 +1,169 @@
+"""PriceSpy adapter — low-volume personal-use polling (ADR 0003; ToS §1.2).
+
+Robots: product/category pages allowed; /search?*, filters and pagination disallowed —
+so this adapter navigates via /categories and product.php links, never the search page.
+Offer rows live in the Next.js RSC flight payload (``"offerRows":[...]``), not JSON-LD.
+Links/facts/scores only: excerpts carry offer name + condition, never copied review text.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+import httpx
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
+
+from ..config import SOURCE_REGISTRY
+from .base import Hit, ParsedOffer
+from .budget import BudgetExceeded, CallBudget
+
+_BASE = "https://pricespy.co.uk"
+
+
+def _price_minor(amount: float) -> int:
+    return int(round(amount * 100))
+
+
+def _balanced_array(text: str, start: int) -> str | None:
+    """Return the balanced JSON array starting at text[start] == '['."""
+    depth = 0
+    in_str = False
+    esc = False
+    i = start
+    while i < len(text):
+        c = text[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+        else:
+            if c == '"':
+                in_str = True
+            elif c == "[":
+                depth += 1
+            elif c == "]":
+                depth -= 1
+                if depth == 0:
+                    return text[start : i + 1]
+        i += 1
+    return None
+
+
+def extract_offer_rows(html: str) -> list[dict[str, Any]]:
+    """Pull every offerRows array out of the flight payload (unescape first)."""
+    text = html.replace('\\"', '"')
+    rows: list[dict[str, Any]] = []
+    for m in re.finditer(r'"offerRows":\[', text):
+        chunk = _balanced_array(text, m.end() - 1)
+        if not chunk:
+            continue
+        try:
+            parsed = json.loads(chunk)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, list):
+            rows.extend(r for r in parsed if isinstance(r, dict))
+    return rows
+
+
+def extract_shop_names(html: str) -> dict[int, str]:
+    """shopId -> shopName pairs seen in price-history items."""
+    text = html.replace('\\"', '"')
+    names: dict[int, str] = {}
+    for m in re.finditer(r'"shopId":(\d+),"shopOfferId":"[^"]*","shopName":"([^"]+)"', text):
+        names[int(m.group(1))] = m.group(2)
+    return names
+
+
+class PriceSpyAdapter:
+    name = SOURCE_REGISTRY["pricespy"].name
+
+    def __init__(
+        self, client: httpx.Client | None = None, budget: CallBudget | None = None
+    ) -> None:
+        self.client = client or httpx.Client(
+            headers={"User-Agent": "price-compare/0.1 (personal deal tracker)"},
+            timeout=30,
+            follow_redirects=True,
+        )
+        self.budget = budget
+
+    def _get(self, url: str) -> str:
+        if self.budget is not None and not self.budget.try_acquire():
+            raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
+        resp = self.client.get(url)
+        resp.raise_for_status()
+        return resp.text
+
+    def search(self, query: str) -> list[Hit]:
+        """Category navigation (robots-allowed); never /search?*.
+
+        Picks the /c/<slug> category whose name best matches the query words, then
+        lists that category's product.php links.
+        """
+        html = self._get(f"{_BASE}/categories")
+        tree = HTMLParser(html)
+        words = [w for w in re.split(r"[^a-z0-9]+", query.lower()) if w]
+        # (score, -len(slug)) — most matched words wins, ties go to the shortest
+        # (most specific) category so "4k monitor" picks /c/monitors, not /c/baby-monitors.
+        best: tuple[int, int, str] | None = None
+        for node in tree.css("a[href]"):
+            href = node.attributes.get("href") or ""
+            if not href.startswith("/c/"):
+                continue
+            slug_part = href.rsplit("/c/", 1)[-1]
+            score = sum(1 for w in words if w in slug_part or w.rstrip("s") in slug_part)
+            if score == 0:
+                continue
+            candidate = (score, -len(slug_part), href)
+            if best is None or candidate > best:
+                best = candidate
+        if best is None:
+            return []
+        category_html = self._get(_BASE + best[2])
+        cat_tree = HTMLParser(category_html)
+        hits: list[Hit] = []
+        seen: set[str] = set()
+        for node in cat_tree.css("a[href]"):
+            href = node.attributes.get("href") or ""
+            if not href.startswith("/product.php?p=") or href in seen:
+                continue
+            seen.add(href)
+            title = node.text().strip()
+            if not title:
+                continue
+            hits.append(Hit(source=self.name, product_name=title, url=_BASE + href, ref=href))
+        return hits
+
+    def offers_for(self, hit: Hit) -> list[ParsedOffer]:
+        html = self._get(hit.url)
+        shop_names = extract_shop_names(html)
+        parsed: list[ParsedOffer] = []
+        for row in extract_offer_rows(html):
+            price = row.get("price")
+            if not isinstance(price, dict) or price.get("amount") is None:
+                continue
+            shop_id = row.get("shopId")
+            retailer = shop_names.get(int(shop_id)) if isinstance(shop_id, int) else None
+            condition = str(row.get("condition", "New"))
+            parsed.append(
+                ParsedOffer(
+                    source=self.name,
+                    retailer=retailer or f"shop {shop_id}",
+                    url=str(row.get("clickoutUrl", hit.url)),
+                    price_minor=_price_minor(float(price["amount"])),
+                    currency=str(price.get("currency", "GBP")),
+                    in_stock=True,
+                    evidence_url=hit.url,
+                    payload_excerpt=(
+                        f"{str(row.get('name', ''))[:60]} ({condition})"
+                        f" @ {price['amount']} {price.get('currency', 'GBP')}"
+                    ),
+                )
+            )
+        return parsed
