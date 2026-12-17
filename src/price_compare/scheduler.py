@@ -6,6 +6,7 @@ Jobs land in tickets 08/09.
 from __future__ import annotations
 
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+from apscheduler.schedulers.background import BackgroundScheduler
 
 from .config import Settings
 
