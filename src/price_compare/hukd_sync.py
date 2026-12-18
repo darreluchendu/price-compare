@@ -131,9 +131,7 @@ def _sync_one_deal(
         history = [
             PricePoint(price_minor=point)
             for (point,) in session.execute(
-                select(PriceHistory.price_minor).where(
-                    PriceHistory.variant_id == variant.id
-                )
+                select(PriceHistory.price_minor).where(PriceHistory.variant_id == variant.id)
             ).all()
         ]
         violations = DiscountClaimVerifier(

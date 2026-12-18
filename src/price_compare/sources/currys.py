@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
@@ -15,6 +16,9 @@ from .budget import BudgetExceeded, CallBudget
 
 SEARCH_URL = "https://www.currys.co.uk/search?q={query}"
 _PRODUCT_HREF = re.compile(r"^/products/[a-z0-9-]+-\d+\.html$", re.I)
+# A full render cycle can spend ~20 s (goto + selector caps); only retry when the
+# first attempt failed fast, so a slow site costs one render, not two.
+_RETRY_BUDGET_S = 18.0
 
 
 def _price_minor(price: str) -> int:
@@ -29,7 +33,10 @@ class CurrysAdapter:
 
     def _render(self, url: str) -> str:
         html = ""
-        for _ in range(2):  # results/consent overlays render late; one retry
+        started = time.monotonic()
+        for attempt in range(2):  # results/consent overlays render late; one retry
+            if attempt and time.monotonic() - started > _RETRY_BUDGET_S:
+                break
             if self.budget is not None and not self.budget.try_acquire():
                 raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
             html = browser.render(url, wait_for='a[href*="/products/"]')

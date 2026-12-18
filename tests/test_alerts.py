@@ -103,9 +103,7 @@ def test_fires_exactly_once_with_evidence(session: Session) -> None:
     assert len(transport.messages) == 1
     assert "£300.00" in transport.messages[0]
     assert "https://example.test/p" in transport.messages[0]
-    fired_evidence = session.scalar(
-        select(Evidence).where(Evidence.kind == "alert_fired")
-    )
+    fired_evidence = session.scalar(select(Evidence).where(Evidence.kind == "alert_fired"))
     assert fired_evidence is not None
     assert fired_evidence.id == outcome.alert.evidence_id
 
@@ -121,17 +119,13 @@ def test_cooldown_after_expiry(session: Session) -> None:
     rules = AlertRules(cooldown_hours=48, default_expiry_hours=24)
     now = datetime.now(UTC)
     transport = InMemoryTransport()
-    outcome = evaluate_and_fire(
-        session, item, config=rules, transport=transport, now=now
-    )
+    outcome = evaluate_and_fire(session, item, config=rules, transport=transport, now=now)
     assert outcome.status == "fired"
     later = now + timedelta(hours=30)
     assert expire_stale(session, later) == 1
     stale = session.get(Alert, outcome.alert.id) if outcome.alert else None
     assert stale is not None and stale.status == "expired"
-    second = evaluate_and_fire(
-        session, item, config=rules, transport=transport, now=later
-    )
+    second = evaluate_and_fire(session, item, config=rules, transport=transport, now=later)
     assert second.status == "suppressed"
     assert second.reason == "cooldown"
     assert len(transport.messages) == 1

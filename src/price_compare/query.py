@@ -9,10 +9,12 @@ instead of killing the whole search.
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from .sources.base import Adapter
+from .sources.base import Adapter, Hit, ParsedOffer
 from .sources.budget import BudgetExceeded
 
 
@@ -108,32 +110,53 @@ def run_query(
     *,
     per_source: int = 5,
     max_results: int = 20,
+    adapter_budget_s: float = 60.0,
 ) -> QueryOutcome:
-    """Search every adapter, keep offers within the stated cap, rank cheap-and-in-stock first."""
+    """Search every adapter, keep offers within the stated cap, rank cheap-and-in-stock first.
+
+    Adapters fan out one-per-thread (they are I/O bound; CallBudget serialises the
+    shared request Session). Workers merge in adapter order, so output stays
+    deterministic regardless of completion order, and one slow source can no longer
+    stall the rest. A worker stops parsing further hits once ``adapter_budget_s``
+    expires and reports the source as incomplete.
+    """
     results: list[QueryResult] = []
     errors: dict[str, str] = {}
     seen: set[tuple[str, str]] = set()
 
-    for adapter in adapters:
+    def work(adapter: Adapter) -> tuple[list[tuple[Hit, ParsedOffer]], str | None]:
         try:
             hits = adapter.search(intent.query_text)[:per_source]
         except BudgetExceeded as exc:
-            errors[adapter.name] = str(exc)
-            continue
+            return [], str(exc)
         except Exception as exc:  # scraping is untrusted input; degrade per source
-            errors[adapter.name] = f"unavailable: {type(exc).__name__}: {exc}"
-            continue
+            return [], f"unavailable: {type(exc).__name__}: {exc}"
 
+        parsed: list[tuple[Hit, ParsedOffer]] = []
+        deadline = time.monotonic() + adapter_budget_s
+        error: str | None = None
         for hit in hits:
+            if parsed and time.monotonic() >= deadline:
+                error = error or f"incomplete: per-source budget {adapter_budget_s:.0f}s exceeded"
+                break
             try:
-                parsed = adapter.offers_for(hit)
+                for offer in adapter.offers_for(hit):
+                    parsed.append((hit, offer))
             except BudgetExceeded as exc:
-                errors.setdefault(adapter.name, str(exc))
+                error = str(exc)
                 break
             except Exception as exc:
-                errors.setdefault(adapter.name, f"hit failed: {type(exc).__name__}: {exc}")
+                error = error or f"hit failed: {type(exc).__name__}: {exc}"
                 continue
-            for offer in parsed:
+        return parsed, error
+
+    with ThreadPoolExecutor(max_workers=max(len(adapters), 1)) as pool:
+        futures = [(adapter, pool.submit(work, adapter)) for adapter in adapters]
+        for adapter, future in futures:
+            pairs, error = future.result()
+            if error is not None:
+                errors[adapter.name] = error
+            for hit, offer in pairs:
                 key = (adapter.name, offer.url)
                 if key in seen:
                     continue

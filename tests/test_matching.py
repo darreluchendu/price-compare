@@ -6,7 +6,7 @@ from price_compare.matching import (
     normalize_code,
 )
 
-TARGET_TEXT = 'Dell S2725QS 27-inch 4K IPS 120Hz monitor'
+TARGET_TEXT = "Dell S2725QS 27-inch 4K IPS 120Hz monitor"
 
 
 def test_normalize_code_strips_and_uppers() -> None:
@@ -51,15 +51,11 @@ def test_attribute_match_full() -> None:
 
 
 def test_resolution_conflict_returns_none() -> None:
-    assert (
-        match_candidate('32" QHD 144Hz VA gaming monitor', target_text=TARGET_TEXT) is None
-    )
+    assert match_candidate('32" QHD 144Hz VA gaming monitor', target_text=TARGET_TEXT) is None
 
 
 def test_size_conflict_returns_none() -> None:
-    assert (
-        match_candidate('32-inch 4K IPS 120Hz monitor', target_text=TARGET_TEXT) is None
-    )
+    assert match_candidate("32-inch 4K IPS 120Hz monitor", target_text=TARGET_TEXT) is None
 
 
 def test_panel_conflict_qdoled_vs_oled() -> None:

@@ -164,9 +164,7 @@ def evaluate_and_fire(
         if highest > 0:
             discount_pct = (highest - offer.price_minor) / highest * 100
             if discount_pct < config.min_discount_pct_vs_history:
-                return AlertOutcome(
-                    status="suppressed", reason="discount below guardrail"
-                )
+                return AlertOutcome(status="suppressed", reason="discount below guardrail")
 
     # Acceptance: a computed landed cost is stored as its own evidence row.
     if landed is not None:
@@ -190,12 +188,10 @@ def evaluate_and_fire(
         kind="alert_fired",
         fetched_at=now,
         payload_hash=hashlib.sha256(
-            f"{item.id}|{offer.id}|{offer.price_minor}|{item.target_price_minor}|{now.isoformat()}"
-            .encode()
+            f"{item.id}|{offer.id}|{offer.price_minor}|{item.target_price_minor}|{now.isoformat()}".encode()
         ).hexdigest(),
         payload_excerpt=(
-            f"alert fired: {offer.retailer} {offer.price_minor} <= target "
-            f"{item.target_price_minor}"
+            f"alert fired: {offer.retailer} {offer.price_minor} <= target {item.target_price_minor}"
         ),
     )
     session.add(evidence)

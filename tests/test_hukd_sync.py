@@ -50,9 +50,7 @@ def _seed_watchlist(session: Session, target_price: int | None = 35000) -> Varia
     variant = Variant(product_id=product.id, label='27" 165Hz')
     session.add(variant)
     session.flush()
-    session.add(
-        WatchlistItem(variant_id=variant.id, target_price_minor=target_price, active=True)
-    )
+    session.add(WatchlistItem(variant_id=variant.id, target_price_minor=target_price, active=True))
     session.commit()
     return variant
 

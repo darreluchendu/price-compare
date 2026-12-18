@@ -48,9 +48,7 @@ def _gbp(minor: int) -> str:
 def build_digest(session: Session, *, day: date) -> Digest:
     """Watchlist moves (history yesterday-vs-today) + best under-budget candidates."""
     day_start = datetime.combine(day, time.min, tzinfo=UTC)
-    next_day_start = datetime.combine(
-        date.fromordinal(day.toordinal() + 1), time.min, tzinfo=UTC
-    )
+    next_day_start = datetime.combine(date.fromordinal(day.toordinal() + 1), time.min, tzinfo=UTC)
 
     moves: list[WatchlistMove] = []
     under_budget: list[UnderBudgetCandidate] = []

@@ -38,9 +38,7 @@ _ROBOTS_URL = f"{_BASE}/robots.txt"
 _DEALS_INDEX_RE = re.compile(r"/sitemap/sitemap-index-deals-(\d+)\.xml\.gz$")
 _WAS_RE = re.compile(r"\bwas\s*£?\s*([0-9][0-9.,]*)", re.I)
 _STATE_RE = re.compile(r"window\.__INITIAL_STATE__\s*=\s*")
-_URL_BLOCK_RE = re.compile(
-    r"<url>\s*<loc>([^<]+)</loc>\s*(?:<lastmod>([^<]*)</lastmod>)?", re.S
-)
+_URL_BLOCK_RE = re.compile(r"<url>\s*<loc>([^<]+)</loc>\s*(?:<lastmod>([^<]*)</lastmod>)?", re.S)
 _LOC_RE = re.compile(r"<loc>([^<]+)</loc>")
 
 # Hard bans on top of robots.txt (ADR 0006 mitigation 1): search, watchlist, clickout
@@ -135,9 +133,7 @@ def _deal_from_state(state: dict[str, Any], url: str) -> DealFacts | None:
     # ever *check* it against stored history (DiscountClaimVerifier), never trust it.
     blob = f"{title} {detail.get('metaDescription') or ''}"
     was_match = _WAS_RE.search(blob)
-    was_minor = (
-        int(round(float(was_match.group(1).replace(",", "")) * 100)) if was_match else None
-    )
+    was_minor = int(round(float(was_match.group(1).replace(",", "")) * 100)) if was_match else None
     temperature = detail.get("temperature")
     return DealFacts(
         thread_id=str(detail.get("threadId") or ""),

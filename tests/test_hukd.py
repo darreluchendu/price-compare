@@ -45,12 +45,8 @@ def _client(deal_url: str = DEAL_URL, detail: dict[str, Any] | None = None) -> F
         {
             "robots.txt": resp(200, text=ROBOTS_PERMISSIVE),
             "/sitemap/sitemap.xml.gz": resp(200, content=gz(sitemap_index([1]))),
-            "sitemap-index-deals-1": resp(
-                200, content=gz(urlset([(deal_url, recent_lastmod())]))
-            ),
-            deal_url.removeprefix(_BASE): resp(
-                200, text=thread_html(detail or deal_detail())
-            ),
+            "sitemap-index-deals-1": resp(200, content=gz(urlset([(deal_url, recent_lastmod())]))),
+            deal_url.removeprefix(_BASE): resp(200, text=thread_html(detail or deal_detail())),
         }
     )
 
@@ -79,9 +75,7 @@ def test_recent_deals_twice_does_not_refetch() -> None:
 
 
 def test_was_price_parsed_from_title() -> None:
-    detail = deal_detail(
-        title="LG monitor — was £499.99 now £349.99 at Currys", price=349.99
-    )
+    detail = deal_detail(title="LG monitor — was £499.99 now £349.99 at Currys", price=349.99)
     adapter = HukdAdapter(_client(detail=detail))
     facts = adapter.recent_deals()[0]
     assert facts.price_minor == 34999
@@ -193,9 +187,7 @@ def test_budget_exhausted_raises(session: Session) -> None:
 
 
 def test_offers_for_carries_facts_and_evidence() -> None:
-    detail = deal_detail(
-        title="LG monitor — was £499.99 now £349.99", price=349.99
-    )
+    detail = deal_detail(title="LG monitor — was £499.99 now £349.99", price=349.99)
     adapter = HukdAdapter(_client(detail=detail))
     facts = adapter.recent_deals()[0]
     hit = Hit(source="hukd", product_name=facts.title, url=facts.url, ref=facts.thread_id)

@@ -106,11 +106,7 @@ def match_candidate(
         and c_attrs.resolution != t_attrs.resolution
     ):
         conflicts.append(f"resolution {c_attrs.resolution} != {t_attrs.resolution}")
-    if (
-        c_attrs.panel is not None
-        and t_attrs.panel is not None
-        and c_attrs.panel != t_attrs.panel
-    ):
+    if c_attrs.panel is not None and t_attrs.panel is not None and c_attrs.panel != t_attrs.panel:
         conflicts.append(f"panel {c_attrs.panel} != {t_attrs.panel}")
     if (
         c_attrs.refresh_hz is not None

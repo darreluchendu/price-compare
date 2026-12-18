@@ -48,7 +48,9 @@ def sitemap_index(deal_indices: list[int]) -> str:
         f"sitemap-index-deals-{n}.xml.gz</loc></sitemap>"
         for n in deal_indices
     )
-    return f'<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{rows}</sitemapindex>'
+    return (
+        f'<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{rows}</sitemapindex>'
+    )
 
 
 def urlset(urls: list[tuple[str, str | None]]) -> str:

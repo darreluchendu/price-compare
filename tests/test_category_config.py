@@ -32,11 +32,7 @@ def test_duty_rate_defaults() -> None:
 
 def test_duty_rate_custom_default(tmp_path: Path) -> None:
     (tmp_path / "tv.yaml").write_text(
-        "category: tv\n"
-        "landed_cost:\n"
-        "  duty_rates_percent:\n"
-        '    "8528": 0.0\n'
-        "    default: 14.0\n",
+        'category: tv\nlanded_cost:\n  duty_rates_percent:\n    "8528": 0.0\n    default: 14.0\n',
         encoding="utf-8",
     )
     cfg = load_category_config("tv", config_dir=tmp_path)
