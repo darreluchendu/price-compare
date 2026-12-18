@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # HUKD kill switch + recency window (ADR 0006 mitigation 5).
     hukd_enabled: bool = True
     hukd_recent_days: int = 7
+    # Optional LLM query augmentation (ADR 0004): off by default; deterministic
+    # parsing always runs first and the LLM never sets prices or verdicts.
+    llm_intent_enabled: bool = False
+    llm_model: str | None = None
 
     @property
     def db_path(self) -> Path:

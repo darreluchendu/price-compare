@@ -1,0 +1,10 @@
+{% if points %}
+<ul>
+  {% for point in points %}
+  <li><small>{{ point.captured_at.strftime('%d %b %Y %H:%M') }} UTC ·
+      <span class="price">{{ point.price_minor|gbp }}</span> · {{ point.source }}</small></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p><small>No price history recorded yet.</small></p>
+{% endif %}

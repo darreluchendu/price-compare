@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+<form class="search" action="/query" method="get">
+  <input type="text" name="q" placeholder="e.g. 27 inch 4k ips monitor under £300" autofocus>
+  <button type="submit">Search</button>
+</form>
+<p>
+  <span class="chip">{{ items|length }} active watchlist item{{ 's' if items|length != 1 }}</span>
+  <span class="chip">{{ offers_total }} stored offer{{ 's' if offers_total != 1 }}</span>
+</p>
+{% if recent %}
+<h2>Latest stored offers</h2>
+<table>
+  <tr><th>Product</th><th>Variant</th><th>Retailer</th><th>Price</th><th>Source</th></tr>
+  {% for offer, variant, product in recent %}
+  <tr>
+    <td>{{ product.name }}</td>
+    <td>{{ variant.label }}</td>
+    <td>{{ offer.retailer }}</td>
+    <td class="price">{{ offer.price_minor|gbp }}</td>
+    <td><a href="{{ offer.evidence.url }}" rel="noopener" target="_blank">{{ offer.source }}</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>No stored offers yet — run a search or let the scheduler refresh the watchlist.</p>
+{% endif %}
+{% endblock %}

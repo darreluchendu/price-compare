@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Digest — price-compare{% endblock %}
+{% block content %}
+<h1>Digest — {{ digest.day.isoformat() }}</h1>
+
+<h2>Watchlist moves (yesterday → today)</h2>
+{% if digest.moves %}
+<table>
+  <tr><th>Product</th><th>Variant</th><th>Yesterday</th><th>Today</th><th>Δ</th></tr>
+  {% for move in digest.moves %}
+  {% set delta = move.delta_minor %}
+  <tr>
+    <td>{{ move.product_name }}</td>
+    <td>{{ move.variant_label }}</td>
+    <td class="price">{{ move.yesterday_minor|gbp if move.yesterday_minor is not None else '—' }}</td>
+    <td class="price">{{ move.today_minor|gbp if move.today_minor is not None else '—' }}</td>
+    <td class="price">
+      {% if delta is not None %}
+        <span class="{{ 'delta-down' if delta < 0 else ('delta-up' if delta > 0 else '') }}">
+          {{ '+' if delta > 0 else '' }}{{ delta|gbp }}
+        </span>
+      {% else %}—{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>No price moves recorded for this window.</p>
+{% endif %}
+
+<h2>Under target</h2>
+{% if digest.under_budget %}
+<table>
+  <tr><th>Product</th><th>Variant</th><th>Price</th><th>Target</th><th>Evidence</th></tr>
+  {% for cand in digest.under_budget %}
+  <tr>
+    <td>{{ cand.product_name }}</td>
+    <td>{{ cand.variant_label }}</td>
+    <td class="price">{{ cand.price_minor|gbp }}</td>
+    <td class="price">{{ cand.target_minor|gbp }}</td>
+    <td><a href="{{ cand.url }}" rel="noopener" target="_blank">source</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>Nothing under its target right now.</p>
+{% endif %}
+{% endblock %}

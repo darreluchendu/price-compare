@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Watchlist — price-compare{% endblock %}
+{% block content %}
+<h1>Watchlist</h1>
+{% if rows %}
+<table>
+  <tr><th>Product</th><th>Variant</th><th>Target</th><th>Best in-stock offer</th><th></th></tr>
+  {% for item, variant, product in rows %}
+  {% set best_offer = best[item.id] %}
+  <tr>
+    <td>{{ product.name }}</td>
+    <td>{{ variant.label }}</td>
+    <td class="price">{{ item.target_price_minor|gbp if item.target_price_minor else '—' }}</td>
+    <td class="price">
+      {% if best_offer %}
+        {{ best_offer.price_minor|gbp }} — {{ best_offer.retailer }}
+        (<small>{{ best_offer.fetched_at.strftime('%d %b %H:%M') }} UTC</small>) ·
+        <a href="{{ best_offer.evidence.url }}" rel="noopener" target="_blank">evidence</a>
+      {% else %}
+        none stored
+      {% endif %}
+    </td>
+    <td>
+      <button hx-get="/watchlist/{{ item.id }}/history" hx-target="#history-{{ item.id }}"
+              hx-swap="innerHTML">history</button>
+    </td>
+  </tr>
+  <tr><td colspan="5"><div id="history-{{ item.id }}"></div></td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>Watchlist is empty. Add items from the database or a search that matched your products.</p>
+{% endif %}
+{% endblock %}

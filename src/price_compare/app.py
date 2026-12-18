@@ -1,12 +1,32 @@
-"""FastAPI app factory. /health is the liveness page; real routes land in ticket 10."""
+"""FastAPI app factory — /health plus the user-facing pages (ticket 10).
+
+Pages render server-side (Jinja2); numbers always carry their source URL.
+The LLM edge is optional query augmentation only — deterministic parsing runs
+first and any LLM failure degrades silently to the regex intent (ADR 0004/0007).
+"""
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
 
 from . import __version__
-from .config import Settings
+from .config import SOURCE_REGISTRY, Settings
+from .db import make_engine, make_session_factory
+from .digest import build_digest
+from .query import Intent, QueryOutcome, parse_intent, run_query
+from .sources.base import Adapter
+from .sources.budget import CallBudget
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 HEALTH_HTML = """<!doctype html>
 <html lang="en">
@@ -20,9 +40,90 @@ HEALTH_HTML = """<!doctype html>
 """
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _gbp(minor: int) -> str:
+    return f"£{minor / 100:,.2f}"
+
+
+def _get_session(request: Request) -> Iterator[Session]:
+    factory: sessionmaker[Session] = request.app.state.session_factory
+    with factory() as session:
+        yield session
+
+
+# Module-level alias so FastAPI can resolve the annotation from module globals.
+DbSession = Annotated[Session, Depends(_get_session)]
+
+
+def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
+    """Build the live source set with per-source daily budgets (kill switches respected)."""
+    from .sources.currys import CurrysAdapter
+    from .sources.hukd import HukdAdapter
+    from .sources.pricespy import PriceSpyAdapter
+    from .sources.scan import ScanAdapter
+
+    def budget_for(name: str) -> CallBudget:
+        return CallBudget(session, name, SOURCE_REGISTRY[name].daily_call_budget)
+
+    adapters: list[Adapter] = [
+        PriceSpyAdapter(budget=budget_for("pricespy")),
+        CurrysAdapter(budget=budget_for("currys")),
+        ScanAdapter(budget=budget_for("scan")),
+    ]
+    if settings.hukd_enabled:
+        adapters.append(
+            HukdAdapter(
+                budget=budget_for("hukd"),
+                enabled=settings.hukd_enabled,
+                recent_days=settings.hukd_recent_days,
+            )
+        )
+    return adapters
+
+
+def _llm_intent(query_text: str, settings: Settings) -> Intent | None:
+    """Optional augmentation. Returns None whenever the edge is off or unreachable."""
+    if not settings.llm_intent_enabled or not settings.llm_model:
+        return None
+    try:
+        from .llm_edge import SearchIntent, make_intent_agent
+
+        agent = make_intent_agent(model_name=settings.llm_model)
+        outcome = agent.run_sync(query_text)
+        parsed: SearchIntent = outcome.output
+        base = parse_intent(query_text)
+        f = parsed.filters
+        return Intent(
+            query_text=base.query_text,
+            size_in=base.size_in if base.size_in is not None else f.size_in,
+            resolution=base.resolution or f.resolution,
+            panel=base.panel or f.panel,
+            refresh_hz=base.refresh_hz or f.refresh_hz,
+            max_price_minor=base.max_price_minor or f.max_price_minor,
+        )
+    except Exception:  # GPU down, schema retry exhausted, anything — never block search
+        return None
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    session_factory: sessionmaker[Session] | None = None,
+    adapters: list[Adapter] | None = None,
+) -> FastAPI:
     settings = settings if settings is not None else Settings()
+    if session_factory is None:
+        session_factory = make_session_factory(make_engine(settings))
+
+    templates = Jinja2Templates(directory=TEMPLATES_DIR)
+    templates.env.filters["gbp"] = _gbp
+
     app = FastAPI(title="price-compare", version=__version__)
+    app.state.settings = settings
+    app.state.session_factory = session_factory
+    app.state.adapters = adapters
+
+    def common(**extra: object) -> dict[str, object]:
+        return {"settings": settings, "version": __version__, **extra}
 
     @app.get("/health", response_class=HTMLResponse)
     def health() -> HTMLResponse:
@@ -31,5 +132,90 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health.json")
     def health_json() -> JSONResponse:
         return JSONResponse({"status": "ok", "version": __version__})
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(request: Request, db: DbSession) -> HTMLResponse:
+        from sqlalchemy import func
+
+        from .models import Offer, Product, Variant, WatchlistItem
+
+        items = db.scalars(select(WatchlistItem).where(WatchlistItem.active.is_(True))).all()
+        recent = db.execute(
+            select(Offer, Variant, Product)
+            .join(Variant, Offer.variant_id == Variant.id)
+            .join(Product, Variant.product_id == Product.id)
+            .order_by(Offer.fetched_at.desc())
+            .limit(5)
+        ).all()
+        return templates.TemplateResponse(
+            request,
+            "index.html",
+            common(
+                items=items,
+                offers_total=db.scalar(select(func.count()).select_from(Offer)) or 0,
+                recent=recent,
+            ),
+        )
+
+    @app.get("/query", response_class=HTMLResponse)
+    def query_page(request: Request, db: DbSession, q: str = "") -> HTMLResponse:
+        intent: Intent | None = None
+        outcome: QueryOutcome | None = None
+        if q.strip():
+            intent = _llm_intent(q, settings) or parse_intent(q)
+            adapters_to_use = (
+                app.state.adapters
+                if app.state.adapters is not None
+                else default_adapters(settings, db)
+            )
+            outcome = run_query(adapters_to_use, intent)
+        return templates.TemplateResponse(
+            request, "query.html", common(q=q, intent=intent, outcome=outcome)
+        )
+
+    @app.get("/watchlist", response_class=HTMLResponse)
+    def watchlist_page(request: Request, db: DbSession) -> HTMLResponse:
+        from .models import Offer, Product, Variant, WatchlistItem
+
+        rows = db.execute(
+            select(WatchlistItem, Variant, Product)
+            .join(Variant, WatchlistItem.variant_id == Variant.id)
+            .join(Product, Variant.product_id == Product.id)
+            .where(WatchlistItem.active.is_(True))
+            .order_by(Product.name, Variant.label)
+        ).all()
+        best: dict[int, Offer | None] = {}
+        for item, variant, _product in rows:
+            offers = db.scalars(
+                select(Offer)
+                .where(Offer.variant_id == variant.id, Offer.in_stock.is_(True))
+                .order_by(Offer.price_minor.asc())
+            ).all()
+            best[item.id] = offers[0] if offers else None
+        return templates.TemplateResponse(
+            request, "watchlist.html", common(rows=rows, best=best)
+        )
+
+    @app.get("/watchlist/{item_id}/history", response_class=HTMLResponse)
+    def watchlist_history(
+        request: Request, item_id: int, db: DbSession
+    ) -> HTMLResponse:
+        from .models import PriceHistory, WatchlistItem
+
+        item = db.get(WatchlistItem, item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="watchlist item not found")
+        points = db.scalars(
+            select(PriceHistory)
+            .where(PriceHistory.variant_id == item.variant_id)
+            .order_by(PriceHistory.captured_at.desc())
+            .limit(10)
+        ).all()
+        return templates.TemplateResponse(request, "history.html", common(points=points))
+
+    @app.get("/digest", response_class=HTMLResponse)
+    def digest_page(request: Request, db: DbSession) -> HTMLResponse:
+        digest = build_digest(db, day=datetime.now(UTC).date())
+        return templates.TemplateResponse(request, "digest.html", common(digest=digest))
 
     return app

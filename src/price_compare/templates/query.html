@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Search — price-compare{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<form class="search" action="/query" method="get">
+  <input type="text" name="q" value="{{ q }}" placeholder="e.g. 27 inch 4k ips monitor under £300" autofocus>
+  <button type="submit">Search</button>
+</form>
+
+{% if outcome %}
+<p>
+  {% if outcome.intent.size_in %}<span class="chip">{{ outcome.intent.size_in }}″</span>{% endif %}
+  {% if outcome.intent.resolution %}<span class="chip">{{ outcome.intent.resolution|upper }}</span>{% endif %}
+  {% if outcome.intent.panel %}<span class="chip">{{ outcome.intent.panel|upper }}</span>{% endif %}
+  {% if outcome.intent.refresh_hz %}<span class="chip">{{ outcome.intent.refresh_hz }}Hz</span>{% endif %}
+  {% if outcome.intent.max_price_minor %}<span class="chip">under {{ outcome.intent.max_price_minor|gbp }}</span>{% endif %}
+</p>
+
+{% if outcome.errors %}
+<div class="errors">
+  <strong>Some sources degraded this run:</strong>
+  <ul>
+    {% for source, reason in outcome.errors.items() %}
+    <li><code>{{ source }}</code>: {{ reason }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if outcome.results %}
+<table>
+  <tr><th>Product</th><th>Retailer</th><th>Price</th><th>Stock</th><th>Evidence</th></tr>
+  {% for r in outcome.results %}
+  <tr>
+    <td>{{ r.product_name }} <small>({{ r.source }})</small></td>
+    <td>{{ r.retailer }}</td>
+    <td class="price">
+      {% if r.was_price_minor %}<span class="was">{{ r.was_price_minor|gbp }}</span>{% endif %}
+      {{ r.price_minor|gbp }}
+    </td>
+    <td>
+      {% if r.in_stock %}<span class="badge in">in stock</span>{% else %}<span class="badge out">out</span>{% endif %}
+    </td>
+    <td>
+      <a href="{{ r.url }}" rel="noopener" target="_blank">buy</a> ·
+      <a href="{{ r.evidence_url }}" rel="noopener" target="_blank">source</a>
+    </td>
+  </tr>
+  {% if r.excerpt %}
+  <tr><td colspan="5"><small>{{ r.excerpt }}</small></td></tr>
+  {% endif %}
+  {% endfor %}
+</table>
+{% else %}
+<p>No results within your stated cap. Sources that failed are listed above; others found nothing.</p>
+{% endif %}
+{% elif q.strip() %}
+<p>No query yet.</p>
+{% else %}
+<p>Try: <em>27 inch 4k ips monitor under £300</em> — budget, size, resolution, panel and refresh rate are parsed deterministically; no prices are invented.</p>
+{% endif %}
+{% endblock %}
