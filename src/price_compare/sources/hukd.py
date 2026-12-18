@@ -202,6 +202,7 @@ class HukdAdapter:
         self._robots_fetched = False
         self._robots: RobotFileParser | None = None
         self._cache: dict[str, DealFacts] = {}
+        self._index_entries: list[tuple[str, datetime | None]] | None = None
 
     # -- guards -------------------------------------------------------------
 
@@ -252,6 +253,8 @@ class HukdAdapter:
     # -- fetching -----------------------------------------------------------
 
     def _latest_deals_index(self) -> list[tuple[str, datetime | None]]:
+        if self._index_entries is not None:
+            return self._index_entries  # one sitemap walk per process; the cache saves budget
         resp = self._get(_SITEMAP_INDEX)
         indices: list[tuple[int, str]] = []
         for loc in _sitemap_locs(resp.content):
@@ -269,10 +272,15 @@ class HukdAdapter:
                 raise
             entries = _sitemap_urls(page.content)
             if entries:
+                self._index_entries = entries
                 return entries
+        self._index_entries = entries
         return entries
 
     def _fetch_thread(self, url: str) -> DealFacts | None:
+        cached = self._cache.get(url)
+        if cached is not None:
+            return cached  # search() already fetched it; never re-fetch in one run
         try:
             resp = self._get(url)
         except httpx.HTTPStatusError as exc:
@@ -286,7 +294,8 @@ class HukdAdapter:
         except (ValueError, json.JSONDecodeError):
             return None
         if facts is not None:
-            self._cache[facts.url] = facts
+            # key by the REQUESTED url: the page's canonical state url can differ
+            self._cache[url] = facts
         return facts
 
     def recent_deals(self, limit: int | None = None) -> list[DealFacts]:

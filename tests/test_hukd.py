@@ -68,6 +68,16 @@ def test_recent_deals_extracts_facts() -> None:
     assert facts.expired is False
 
 
+def test_recent_deals_twice_does_not_refetch() -> None:
+    client = _client()
+    adapter = HukdAdapter(client)
+    first = adapter.recent_deals()
+    count = len(client.requested)
+    second = adapter.recent_deals()
+    assert second[0] is first[0]  # cached facts, not a re-fetch
+    assert len(client.requested) == count  # zero extra calls: index + threads cached
+
+
 def test_was_price_parsed_from_title() -> None:
     detail = deal_detail(
         title="LG monitor — was £499.99 now £349.99 at Currys", price=349.99
