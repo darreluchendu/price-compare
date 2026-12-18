@@ -12,10 +12,10 @@
   <tr>
     <td>{{ move.product_name }}</td>
     <td>{{ move.variant_label }}</td>
-    <td class="price">{{ move.yesterday_minor|gbp if move.yesterday_minor is not None else '—' }}</td>
-    <td class="price">{{ move.today_minor|gbp if move.today_minor is not None else '—' }}</td>
+    <td class="price">{{ move.yesterday_minor|gbp if move.yesterday_minor is not none else '—' }}</td>
+    <td class="price">{{ move.today_minor|gbp if move.today_minor is not none else '—' }}</td>
     <td class="price">
-      {% if delta is not None %}
+      {% if delta is not none %}
         <span class="{{ 'delta-down' if delta < 0 else ('delta-up' if delta > 0 else '') }}">
           {{ '+' if delta > 0 else '' }}{{ delta|gbp }}
         </span>

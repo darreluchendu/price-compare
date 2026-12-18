@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -174,6 +175,54 @@ def test_watchlist_page_shows_best_offer_and_history(factory: sessionmaker[Sessi
 
 
 def test_digest_page_renders(factory: sessionmaker[Session]) -> None:
+    """Seeded with yesterday-vs-today history so the moves branch renders."""
+    now = datetime.now(UTC)
+    with factory() as s:
+        product = Product(category="monitors", name="Test Monitor")
+        s.add(product)
+        s.flush()
+        variant = Variant(product_id=product.id, label='27"')
+        s.add(variant)
+        s.flush()
+        s.add(WatchlistItem(variant_id=variant.id, target_price_minor=35000, active=True))
+        evidence = Evidence(
+            source="fake", url="https://example.com/evidence", kind="offer", payload_hash="x"
+        )
+        s.add(evidence)
+        s.flush()
+        offer = Offer(
+            variant_id=variant.id,
+            source="fake",
+            retailer="Shop A",
+            url="https://example.com/buy",
+            price_minor=32000,
+            in_stock=True,
+            evidence_id=evidence.id,
+        )
+        s.add(offer)
+        s.flush()
+        s.add(
+            PriceHistory(
+                variant_id=variant.id,
+                offer_id=offer.id,
+                source="fake",
+                price_minor=33000,
+                captured_at=now - timedelta(days=1),
+            )
+        )
+        s.add(
+            PriceHistory(
+                variant_id=variant.id,
+                offer_id=offer.id,
+                source="fake",
+                price_minor=32000,
+                captured_at=now,
+            )
+        )
+        s.commit()
     resp = _client(factory).get("/digest")
     assert resp.status_code == 200
     assert "Digest" in resp.text
+    # the moves loop must render both prices (regression: `is not None` 500)
+    assert "£330.00" in resp.text
+    assert "£320.00" in resp.text
