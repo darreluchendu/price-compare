@@ -36,6 +36,9 @@ class ParsedOffer:
     in_stock: bool = True
     evidence_url: str | None = None
     payload_excerpt: str | None = None
+    # "Was" price when the source states one (e.g. HUKD deal titles); feeds
+    # DiscountClaimVerifier for fake-discount detection. None = no claim made.
+    was_price_minor: int | None = None
 
 
 class Adapter(Protocol):

@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     poll_interval_minutes: int = 60
     # Own UA per ADR 0006 mitigation 2 — never impersonate a blocked bot UA.
     user_agent: str = "price-compare/0.1 (personal deal tracker)"
+    # HUKD kill switch + recency window (ADR 0006 mitigation 5).
+    hukd_enabled: bool = True
+    hukd_recent_days: int = 7
 
     @property
     def db_path(self) -> Path:
