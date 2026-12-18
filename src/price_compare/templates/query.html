@@ -57,7 +57,11 @@
 </table>
 </div></div>
 {% else %}
-<div class="empty">No results within your stated cap. Sources that failed are listed above; others found nothing.</div>
+<div class="empty">
+  {%- if outcome.errors %} No results within your stated cap — sources that failed are listed above; others found nothing.
+  {%- else %} Nothing found for this search. Try different wording — brand and model usually help.
+  {%- endif %}
+</div>
 {% endif %}
 {% elif q.strip() %}
 <p>No query yet.</p>

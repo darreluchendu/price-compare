@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -252,6 +252,34 @@ def create_app(
             .limit(10)
         ).all()
         return templates.TemplateResponse(request, "history.html", common(points=points))
+
+    @app.post("/watchlist/{item_id}/target")
+    async def watchlist_set_target(
+        request: Request, item_id: int, db: DbSession
+    ) -> RedirectResponse:
+        """Set (or clear, when blank) the alert target price of a watchlist item."""
+        from .models import WatchlistItem
+
+        item = db.get(WatchlistItem, item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="watchlist item not found")
+        form = await request.form()
+        raw = form.get("price", "")
+        if not isinstance(raw, str):  # a file upload landed here instead
+            raise HTTPException(status_code=400, detail="expected a form field")
+        raw = raw.strip()
+        if raw:
+            try:
+                pounds = float(raw)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="price is not a number") from None
+            if not 0 < pounds <= 1_000_000:
+                raise HTTPException(status_code=400, detail="price out of range")
+            item.target_price_minor = round(pounds * 100)
+        else:
+            item.target_price_minor = None
+        db.commit()
+        return RedirectResponse("/watchlist", status_code=303)
 
     @app.get("/digest", response_class=HTMLResponse)
     def digest_page(request: Request, db: DbSession) -> HTMLResponse:

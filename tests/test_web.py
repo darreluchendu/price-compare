@@ -212,6 +212,30 @@ def test_watchlist_page_shows_best_offer_and_history(factory: sessionmaker[Sessi
     assert missing.status_code == 404
 
 
+def test_watchlist_target_set_clear_and_at_goal(factory: sessionmaker[Session]) -> None:
+    item_id, _ = _seed(factory)
+    client = _client(factory)
+    # seeded target £350 vs best offer £320 → badge shows
+    assert "at goal" in client.get("/watchlist").text
+
+    resp = client.post(
+        f"/watchlist/{item_id}/target", data={"price": "300"}, follow_redirects=False
+    )
+    assert resp.status_code == 303
+    with factory() as session:
+        assert session.get(WatchlistItem, item_id).target_price_minor == 30000
+    page = client.get("/watchlist")  # £320 is above a £300 target now
+    assert "at goal" not in page.text
+    assert 'value="300.00"' in page.text
+
+    client.post(f"/watchlist/{item_id}/target", data={"price": ""})
+    with factory() as session:
+        assert session.get(WatchlistItem, item_id).target_price_minor is None
+
+    assert client.post(f"/watchlist/{item_id}/target", data={"price": "abc"}).status_code == 400
+    assert client.post("/watchlist/999/target", data={"price": "10"}).status_code == 404
+
+
 def test_digest_page_renders(factory: sessionmaker[Session]) -> None:
     """Seeded with yesterday-vs-today history so the moves branch renders."""
     now = datetime.now(UTC)

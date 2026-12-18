@@ -11,10 +11,21 @@
   <tr>
     <td>{{ product.name }}</td>
     <td>{{ variant.label }}</td>
-    <td class="price">{{ item.target_price_minor|gbp if item.target_price_minor else '—' }}</td>
+    <td class="price">
+      {{ item.target_price_minor|gbp if item.target_price_minor else '—' }}
+      <form class="inline-target" method="post" action="/watchlist/{{ item.id }}/target">
+        <input type="number" name="price" step="0.01" min="0.01" max="1000000" inputmode="decimal"
+               placeholder="£ target"
+               value="{{ '%.2f'|format(item.target_price_minor / 100) if item.target_price_minor else '' }}">
+        <button class="secondary" type="submit">set</button>
+      </form>
+    </td>
     <td class="price">
       {% if best_offer %}
         {{ best_offer.price_minor|gbp }} — {{ best_offer.retailer }}
+        {% if item.target_price_minor and best_offer.price_minor <= item.target_price_minor %}
+        <span class="badge in" title="at or below your target">at goal</span>
+        {% endif %}
         (<small>{{ best_offer.fetched_at.strftime('%d %b %H:%M') }} UTC</small>) ·
         <a href="{{ best_offer.evidence.url }}" rel="noopener" target="_blank">evidence</a>
       {% else %}
