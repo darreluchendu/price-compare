@@ -10,22 +10,37 @@
   <span class="chip">{{ offers_total }} stored offer{{ 's' if offers_total != 1 }}</span>
 </p>
 {% if recent %}
-<h2>Latest stored offers</h2>
+<h2>Stored offers</h2>
+<form class="search" action="/" method="get">
+  <input type="text" name="q" value="{{ filters.q }}" placeholder="filter by product or retailer">
+  <select name="source" aria-label="source">
+    <option value="">all sources</option>
+    {% for s in sources %}<option value="{{ s }}" {% if s == filters.source %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="sort" aria-label="sort">
+    {% for key, label in (("newest", "newest first"), ("price_asc", "price ↑"), ("price_desc", "price ↓"), ("name", "product name")) %}
+    <option value="{{ key }}" {% if key == filters.sort %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Apply</button>
+  {% if filters.q or filters.source or filters.sort != "newest" %}<a class="chip" href="/">clear</a>{% endif %}
+</form>
 <div class="card"><div class="table-scroll">
 <table>
-  <thead><tr><th>Product</th><th>Variant</th><th>Retailer</th><th>Price</th><th>Source</th></tr></thead>
+  <thead><tr><th>Product</th><th>Variant</th><th>Retailer</th><th>Price</th><th>Source</th><th>Buy</th></tr></thead>
   {% for offer, variant, product in recent %}
   <tr>
     <td>{{ product.name }}</td>
     <td>{{ variant.label }}</td>
     <td>{{ offer.retailer }}</td>
-    <td class="price">{{ offer.price_minor|gbp }}</td>
+    <td class="price">{{ offer.price_minor|gbp(offer.currency) }}</td>
     <td><a href="{{ offer.evidence.url }}" rel="noopener" target="_blank">{{ offer.source }}</a></td>
+    <td><a href="{{ offer.url }}" rel="noopener" target="_blank">buy</a></td>
   </tr>
   {% endfor %}
 </table>
 </div></div>
 {% else %}
-<div class="empty">No stored offers yet — run a search or let the scheduler refresh the watchlist.</div>
+<div class="empty">No offers stored yet — search, then press watch on a result row, or let the scheduler refresh your watchlist.</div>
 {% endif %}
 {% endblock %}

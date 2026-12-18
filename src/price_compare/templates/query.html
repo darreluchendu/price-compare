@@ -39,15 +39,21 @@
     </td>
     <td>{{ r.retailer }}</td>
     <td class="price">
-      {% if r.was_price_minor %}<span class="was">{{ r.was_price_minor|gbp }}</span>{% endif %}
-      {{ r.price_minor|gbp }}
+      {% if r.was_price_minor %}<span class="was">{{ r.was_price_minor|gbp(r.currency) }}</span>{% endif %}
+      {{ r.price_minor|gbp(r.currency) }}
     </td>
     <td>
       {% if r.in_stock %}<span class="badge in">in stock</span>{% else %}<span class="badge out">out</span>{% endif %}
     </td>
     <td>
       <a href="{{ r.url }}" rel="noopener" target="_blank">buy</a> ·
-      <a href="{{ r.evidence_url }}" rel="noopener" target="_blank">source</a>
+      <a href="{{ r.evidence_url }}" rel="noopener" target="_blank">source</a> ·
+      <form method="post" action="/watchlist/add" style="display:inline">
+        <input type="hidden" name="name" value="{{ r.product_name }}">
+        <input type="hidden" name="label" value="{{ r.platform or 'default' }}">
+        {% if r.price_minor %}<input type="hidden" name="target_price_minor" value="{{ r.price_minor }}">{% endif %}
+        <button class="secondary" type="submit" title="track this product and price it on schedule">watch</button>
+      </form>
     </td>
   </tr>
   {% if r.excerpt %}

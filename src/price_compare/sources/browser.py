@@ -75,6 +75,19 @@ def _request_deadline() -> float | None:
     return getattr(_REQUEST_DEADLINE, "deadline", None)
 
 
+def remaining_budget() -> float:
+    """Seconds left on this thread's render deadline (total timeout if unset).
+
+    Adapters do heavy per-hit renders; near the end of their budget one more
+    render cannot finish. remaining_budget() lets them stop gracefully instead
+    of raising into the run's error banner (2026-12-18 allkeyshop degradation).
+    """
+    deadline = _request_deadline()
+    if deadline is None:
+        return RENDER_TOTAL_TIMEOUT_S
+    return deadline - time.monotonic()
+
+
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/160.0 Safari/537.36"

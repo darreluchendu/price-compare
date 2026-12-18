@@ -17,6 +17,7 @@ class WatchlistMove:
     variant_label: str
     yesterday_minor: int | None
     today_minor: int | None
+    currency: str = "GBP"
 
     @property
     def delta_minor(self) -> int | None:
@@ -32,6 +33,7 @@ class UnderBudgetCandidate:
     price_minor: int
     target_minor: int
     url: str
+    currency: str = "GBP"
 
 
 @dataclass(frozen=True)
@@ -41,8 +43,9 @@ class Digest:
     under_budget: list[UnderBudgetCandidate]
 
 
-def _gbp(minor: int) -> str:
-    return f"£{minor / 100:,.2f}"
+def _gbp(minor: int, currency: str = "GBP") -> str:
+    symbol = {"GBP": "£", "EUR": "€", "USD": "$"}.get(currency.upper(), currency.upper() + " ")
+    return f"{symbol}{minor / 100:,.2f}"
 
 
 def build_digest(session: Session, *, day: date) -> Digest:
@@ -61,7 +64,7 @@ def build_digest(session: Session, *, day: date) -> Digest:
 
     for item, variant, product in rows:
         yesterday = session.scalar(
-            select(PriceHistory.price_minor)
+            select(PriceHistory)
             .where(
                 PriceHistory.variant_id == variant.id,
                 PriceHistory.captured_at < day_start,
@@ -70,7 +73,7 @@ def build_digest(session: Session, *, day: date) -> Digest:
             .limit(1)
         )
         today = session.scalar(
-            select(PriceHistory.price_minor)
+            select(PriceHistory)
             .where(
                 PriceHistory.variant_id == variant.id,
                 PriceHistory.captured_at >= day_start,
@@ -79,12 +82,14 @@ def build_digest(session: Session, *, day: date) -> Digest:
             .order_by(PriceHistory.captured_at.desc())
             .limit(1)
         )
+        ref = today if today is not None else yesterday
         moves.append(
             WatchlistMove(
                 product_name=product.name,
                 variant_label=variant.label,
-                yesterday_minor=yesterday,
-                today_minor=today,
+                yesterday_minor=yesterday.price_minor if yesterday is not None else None,
+                today_minor=today.price_minor if today is not None else None,
+                currency=ref.currency if ref is not None else "GBP",
             )
         )
         if item.target_price_minor is None:
@@ -103,6 +108,7 @@ def build_digest(session: Session, *, day: date) -> Digest:
                     price_minor=best.price_minor,
                     target_minor=item.target_price_minor,
                     url=best.url,
+                    currency=best.currency,
                 )
             )
 
@@ -124,13 +130,15 @@ def render_digest(digest: Digest) -> str:
         delta = today - yesterday
         if delta == 0:
             lines.append(
-                f"- {move.product_name} ({move.variant_label}): unchanged at {_gbp(today)}"
+                f"- {move.product_name} ({move.variant_label}): "
+                f"unchanged at {_gbp(today, move.currency)}"
             )
         else:
             arrow = "down" if delta < 0 else "up"
             lines.append(
                 f"- {move.product_name} ({move.variant_label}): "
-                f"{_gbp(yesterday)} → {_gbp(today)} ({arrow} {_gbp(abs(delta))})"
+                f"{_gbp(yesterday, move.currency)} → {_gbp(today, move.currency)} "
+                f"({arrow} {_gbp(abs(delta), move.currency)})"
             )
     if not moved:
         lines.append("- Nothing moved.")
@@ -140,7 +148,8 @@ def render_digest(digest: Digest) -> str:
         for cand in digest.under_budget:
             lines.append(
                 f"- {cand.product_name} ({cand.variant_label}): "
-                f"{_gbp(cand.price_minor)} ≤ target {_gbp(cand.target_minor)} — {cand.url}"
+                f"{_gbp(cand.price_minor, cand.currency)} ≤ target "
+                f"{_gbp(cand.target_minor)} — {cand.url}"
             )
     else:
         lines.append("- None right now.")

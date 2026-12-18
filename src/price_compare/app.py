@@ -23,6 +23,7 @@ from . import __version__
 from .config import Settings
 from .db import make_engine, make_session_factory
 from .digest import build_digest
+from .models import Base
 from .query import Intent, QueryOutcome, parse_intent, run_query
 from .sources.base import Adapter
 
@@ -40,8 +41,12 @@ HEALTH_HTML = """<!doctype html>
 """
 
 
-def _gbp(minor: int) -> str:
-    return f"£{minor / 100:,.2f}"
+_CURRENCY_SYMBOL = {"GBP": "£", "EUR": "€", "USD": "$"}
+
+
+def _gbp(minor: int, currency: str = "GBP") -> str:
+    symbol = _CURRENCY_SYMBOL.get(currency.upper(), currency.upper() + " ")
+    return f"{symbol}{minor / 100:,.2f}"
 
 
 _DSN_CREDS_RE = re.compile(r"://[^/@]+:[^/@]+@")
@@ -64,6 +69,7 @@ DbSession = Annotated[Session, Depends(_get_session)]
 
 def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
     """Build the live source set (kill switches respected)."""
+    from .sources.allkeyshop import AllkeyshopAdapter
     from .sources.currys import CurrysAdapter
     from .sources.ebay import EbayItemAdapter
     from .sources.eneba import EnebaAdapter
@@ -76,6 +82,8 @@ def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
         CurrysAdapter(),
         ScanAdapter(),
     ]
+    if settings.allkeyshop_enabled:
+        adapters.append(AllkeyshopAdapter())
     if settings.hukd_enabled:
         adapters.append(
             HukdAdapter(
@@ -135,7 +143,11 @@ def create_app(
 ) -> FastAPI:
     settings = settings if settings is not None else Settings()
     if session_factory is None:
-        session_factory = make_session_factory(make_engine(settings))
+        engine = make_engine(settings)
+        # Fresh-install bootstrap: without this the watchlist/dashboard routes
+        # fail with "no such table" until something warms the query cache.
+        Base.metadata.create_all(engine)
+        session_factory = make_session_factory(engine)
 
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
     templates.env.filters["gbp"] = _gbp
@@ -159,19 +171,42 @@ def create_app(
         return JSONResponse({"status": "ok", "version": __version__})
 
     @app.get("/", response_class=HTMLResponse)
-    def dashboard(request: Request, db: DbSession) -> HTMLResponse:
+    def dashboard(
+        request: Request,
+        db: DbSession,
+        q: str = "",
+        source: str = "",
+        sort: str = "newest",
+        limit: int = 50,
+    ) -> HTMLResponse:
         from sqlalchemy import func
 
         from .models import Offer, Product, Variant, WatchlistItem
 
         items = db.scalars(select(WatchlistItem).where(WatchlistItem.active.is_(True))).all()
-        recent = db.execute(
+        stmt = (
             select(Offer, Variant, Product)
             .join(Variant, Offer.variant_id == Variant.id)
             .join(Product, Variant.product_id == Product.id)
-            .order_by(Offer.fetched_at.desc())
-            .limit(5)
-        ).all()
+        )
+        needle = q.strip()
+        if needle:
+            like = f"%{needle}%"
+            stmt = stmt.where(Product.name.ilike(like) | Offer.retailer.ilike(like))
+        src = source.strip()
+        if src:
+            stmt = stmt.where(Offer.source == src)
+        if sort == "price_asc":
+            stmt = stmt.order_by(Offer.price_minor.asc())
+        elif sort == "price_desc":
+            stmt = stmt.order_by(Offer.price_minor.desc())
+        elif sort == "name":
+            stmt = stmt.order_by(Product.name.asc(), Offer.price_minor.asc())
+        else:
+            stmt = stmt.order_by(Offer.fetched_at.desc())
+        stmt = stmt.limit(max(1, min(limit, 100)))
+        recent = db.execute(stmt).all()
+        sources = sorted({s for s in db.scalars(select(Offer.source).distinct())})
         return templates.TemplateResponse(
             request,
             "index.html",
@@ -179,6 +214,8 @@ def create_app(
                 items=items,
                 offers_total=db.scalar(select(func.count()).select_from(Offer)) or 0,
                 recent=recent,
+                sources=sources,
+                filters={"q": needle, "source": src, "sort": sort},
             ),
         )
 
@@ -278,6 +315,55 @@ def create_app(
             item.target_price_minor = round(pounds * 100)
         else:
             item.target_price_minor = None
+        db.commit()
+        return RedirectResponse("/watchlist", status_code=303)
+
+    @app.post("/watchlist/add")
+    async def watchlist_add(request: Request, db: DbSession) -> RedirectResponse:
+        """Track a product from a search result row (idempotent).
+
+        Search results used to be dead ends: nothing in the UI could start
+        tracking a product, so watchlist refreshes never saw anything real.
+        """
+        from .models import Product, Variant, WatchlistItem
+
+        form = await request.form()
+
+        def field(key: str) -> str:
+            raw = form.get(key)
+            return raw.strip() if isinstance(raw, str) else ""
+
+        name = field("name")[:256]
+        if not name:
+            raise HTTPException(status_code=400, detail="name required")
+        category = field("category")[:64] or "general"
+        label = field("label")[:256] or "default"
+        target_raw = field("target_price_minor")
+        target = int(target_raw) if target_raw.isdigit() else None
+
+        product = db.scalar(
+            select(Product).where(Product.name == name, Product.category == category)
+        )
+        if product is None:
+            product = Product(category=category, name=name)
+            db.add(product)
+            db.flush()
+        variant = db.scalar(
+            select(Variant).where(Variant.product_id == product.id, Variant.label == label)
+        )
+        if variant is None:
+            variant = Variant(product_id=product.id, label=label)
+            db.add(variant)
+            db.flush()
+        item = db.scalar(
+            select(WatchlistItem).where(
+                WatchlistItem.variant_id == variant.id, WatchlistItem.active.is_(True)
+            )
+        )
+        if item is None:
+            db.add(WatchlistItem(variant_id=variant.id, target_price_minor=target, active=True))
+        elif target is not None and item.target_price_minor is None:
+            item.target_price_minor = target
         db.commit()
         return RedirectResponse("/watchlist", status_code=303)
 

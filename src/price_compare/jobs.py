@@ -8,6 +8,7 @@ adapter never stops the run. Callers own commits only where noted
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -46,6 +47,7 @@ class RefreshReport:
 
 def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
     """Refresh-set adapters; HUKD has its own sync job."""
+    from .sources.allkeyshop import AllkeyshopAdapter
     from .sources.currys import CurrysAdapter
     from .sources.ebay import EbayItemAdapter
     from .sources.pricespy import PriceSpyAdapter
@@ -56,6 +58,8 @@ def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
         CurrysAdapter(),
         ScanAdapter(),
     ]
+    if settings.allkeyshop_enabled:
+        adapters.append(AllkeyshopAdapter())
     if settings.ebay_enabled:
         adapters.append(EbayItemAdapter(enabled=settings.ebay_enabled))
     if settings.websearch_enabled:
@@ -67,6 +71,25 @@ def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
 
         return [CachedAdapter(a, settings) for a in adapters]
     return adapters
+
+
+_TOKEN_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _name_matches(product_name: str, hit_name: str) -> bool:
+    """True when a refresh hit is actually the tracked product.
+
+    refresh_watchlist re-searches by product name and sources answer with
+    category neighbours — a Thunderbolt cable page under a monitor query, an
+    UltraWide under an UltraFine. Storing those against the tracked product
+    puts wrong links in front of users (2026-12-18 report). Require full
+    token containment or at least two shared significant tokens.
+    """
+    prod = {t for t in _TOKEN_RE.split(product_name.lower()) if len(t) >= 3}
+    if not prod:
+        return True  # nothing meaningful to compare; let the source decide
+    hit_tokens = set(_TOKEN_RE.split(hit_name.lower()))
+    return prod <= hit_tokens or len(prod & hit_tokens) >= 2
 
 
 def refresh_watchlist(
@@ -97,6 +120,8 @@ def refresh_watchlist(
                     )
                     continue
                 for hit in hits:
+                    if not _name_matches(product.name, hit.product_name):
+                        continue  # category neighbour, not the tracked product
                     try:
                         parsed = adapter.offers_for(hit)
                     except Exception:

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from price_compare.alerts import InMemoryTransport
 from price_compare.config import Settings
 from price_compare.jobs import (
+    _name_matches,
     evaluate_watchlist_alerts,
     refresh_watchlist,
     register_jobs,
@@ -95,6 +96,48 @@ def test_refresh_stores_offers_with_evidence(factory: sessionmaker[Session]) -> 
         assert offer is not None
         assert offer.price_minor == 32000
         assert session.get(Evidence, offer.evidence_id) is not None
+
+
+class NeighbourAdapter(FakeAdapter):
+    """Search answers with category neighbours — cable pages under monitor queries."""
+
+    def search(self, query: str) -> list[Hit]:
+        return [
+            Hit(
+                source=self.name,
+                product_name="Cable Matters Certified Thunderbolt 40Gbps",
+                url="https://example.com/cable",
+            )
+        ]
+
+
+def test_refresh_skips_name_mismatch_hits(factory: sessionmaker[Session]) -> None:
+    _seed(factory)  # product "Test Monitor"
+    settings = Settings(discord_webhook_url=None)
+    report = refresh_watchlist(factory, settings, adapters=[NeighbourAdapter([_offer()])])
+    assert report.offers_stored == 0
+    with factory() as session:
+        assert session.scalar(select(Offer)) is None
+
+
+@pytest.mark.parametrize(
+    ("product_name", "hit_name", "expected"),
+    [
+        # the reported incident: a Thunderbolt cable stored under an LG monitor
+        ("LG UltraFine 27 4K", "Cable Matters Certified Thunderbolt 40Gbps", False),
+        # only the brand shared — a different monitor line
+        ("LG UltraFine 27 4K", "LG UltraWide 34 Curved Gaming Monitor", False),
+        # full containment passes
+        ("LG UltraFine 27 4K", "LG UltraFine 27 inch 4K Monitor", True),
+        # ≥2 shared significant tokens (short tokens like 'fc'/'25' excluded)
+        ("Sony WH-1000XM5", "Sony WH-1000XM5 Headphones Black", True),
+        ("Sony WH-1000XM5", "Competitor ANC Headphones", False),
+        # nothing meaningful to compare — let the source decide
+        ("", "anything at all", True),
+    ],
+)
+def test_name_matches(product_name: str, hit_name: str, expected: bool) -> None:
+    assert _name_matches(product_name, hit_name) is expected
 
 
 def test_refresh_isolates_broken_sources(factory: sessionmaker[Session]) -> None:

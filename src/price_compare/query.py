@@ -88,6 +88,7 @@ class QueryResult:
     excerpt: str | None = None
     was_price_minor: int | None = None
     platform: str | None = None
+    currency: str = "GBP"
 
 
 @dataclass
@@ -206,6 +207,7 @@ def run_query(
                         excerpt=offer.payload_excerpt,
                         was_price_minor=offer.was_price_minor,
                         platform=offer.platform,
+                        currency=offer.currency,
                     )
                 )
 

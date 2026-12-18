@@ -13,12 +13,12 @@
   <tr>
     <td>{{ move.product_name }}</td>
     <td>{{ move.variant_label }}</td>
-    <td class="price">{{ move.yesterday_minor|gbp if move.yesterday_minor is not none else '—' }}</td>
-    <td class="price">{{ move.today_minor|gbp if move.today_minor is not none else '—' }}</td>
+    <td class="price">{{ move.yesterday_minor|gbp(move.currency) if move.yesterday_minor is not none else '—' }}</td>
+    <td class="price">{{ move.today_minor|gbp(move.currency) if move.today_minor is not none else '—' }}</td>
     <td class="price">
       {% if delta is not none %}
         <span class="{{ 'delta-down' if delta < 0 else ('delta-up' if delta > 0 else '') }}">
-          {{ '+' if delta > 0 else '' }}{{ delta|gbp }}
+          {{ '+' if delta > 0 else '' }}{{ delta|gbp(move.currency) }}
         </span>
       {% else %}—{% endif %}
     </td>
@@ -39,7 +39,7 @@
   <tr>
     <td>{{ cand.product_name }}</td>
     <td>{{ cand.variant_label }}</td>
-    <td class="price">{{ cand.price_minor|gbp }}</td>
+    <td class="price">{{ cand.price_minor|gbp(cand.currency) }}</td>
     <td class="price">{{ cand.target_minor|gbp }}</td>
     <td><a href="{{ cand.url }}" rel="noopener" target="_blank">source</a></td>
   </tr>

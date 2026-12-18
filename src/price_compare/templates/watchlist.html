@@ -22,11 +22,12 @@
     </td>
     <td class="price">
       {% if best_offer %}
-        {{ best_offer.price_minor|gbp }} — {{ best_offer.retailer }}
+        {{ best_offer.price_minor|gbp(best_offer.currency) }} — {{ best_offer.retailer }}
         {% if item.target_price_minor and best_offer.price_minor <= item.target_price_minor %}
         <span class="badge in" title="at or below your target">at goal</span>
         {% endif %}
         (<small>{{ best_offer.fetched_at.strftime('%d %b %H:%M') }} UTC</small>) ·
+        <a href="{{ best_offer.url }}" rel="noopener" target="_blank">buy</a> ·
         <a href="{{ best_offer.evidence.url }}" rel="noopener" target="_blank">evidence</a>
       {% else %}
         none stored

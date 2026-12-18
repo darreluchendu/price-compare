@@ -32,6 +32,9 @@ SOURCE_REGISTRY: dict[str, SourceConfig] = {
     # eBay: robots.txt disallows /sch/ search, so only robots-allowed /itm/ item
     # pages can be tracked (URL-paste flow) — never search scraping (ADR 0006).
     "ebay": SourceConfig("ebay", "html"),
+    # Game keys across keyshops: robots-allowed /blog pages only (the site's
+    # /api endpoints are Disallowed); offers are embedded server-side in HTML.
+    "allkeyshop": SourceConfig("allkeyshop", "html"),
 }
 
 
@@ -49,6 +52,8 @@ class Settings(BaseSettings):
     # Eneba game keys: kill switch + region slug suffix (sitemap products end in it).
     eneba_enabled: bool = True
     eneba_region: str = "united-kingdom"
+    # Allkeyshop game keys: kill switch (prices are EUR as served).
+    allkeyshop_enabled: bool = True
     # eBay item-page tracking (URL-paste only; robots disallows /sch/ search).
     ebay_enabled: bool = True
     # Optional LLM query augmentation (ADR 0004): off by default; deterministic
