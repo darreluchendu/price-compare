@@ -4,18 +4,29 @@ Raw Playwright rather than the full Crawlee framework: two sites (Currys, Scan),
 queue/proxy/retry needs beyond what httpx adapters already cover. One browser per
 process, closed at exit.
 
+Thread affinity (issue #6 root cause): Playwright's sync API is greenlet-based and
+must be driven from ONE thread. run_query fans adapters out one-per-thread, so a
+plain lock around render() is not enough — the browser could be launched by thread
+A and then driven by thread B, which corrupts the protocol ("TargetClosedError:
+Playwright connection closed"). Instead, every render is dispatched to a single
+daemon worker thread that owns the Playwright connection; callers block on a
+Future. This serializes rendering AND guarantees affinity.
+
 This sits on the request path, so every wait is bounded and failures are loud but
-fast: launch is time-capped, a dead connection is re-launched once, and a render
-that cannot produce HTML in the budget raises promptly — run_query then degrades
-the source instead of stalling the request (the unbounded version hung /query for
-minutes on 2026-12-18).
+fast: launch is time-capped, a dead connection is re-launched and the render
+retried once inside the worker, and a render that cannot produce HTML in the
+budget raises promptly — run_query then degrades the source instead of stalling
+the request (the unbounded version hung /query for minutes on 2026-12-18).
 """
 
 from __future__ import annotations
 
 import atexit
 import contextlib
+import queue
 import threading
+from concurrent.futures import Future
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -24,15 +35,13 @@ if TYPE_CHECKING:
 _PLAYWRIGHT = None
 _BROWSER: Browser | None = None
 _LOCK = threading.Lock()
-# Sync Playwright connections are NOT thread-safe: run_query fans adapters out
-# one-per-thread, and two threads driving the same browser concurrently corrupt
-# the protocol ("TargetClosedError: Playwright connection closed", issue #6).
-# render() holds this for its whole call so exactly one page is ever driven.
-_RENDER_LOCK = threading.Lock()
 
 LAUNCH_TIMEOUT_MS = 20_000
 GOTO_TIMEOUT_MS = 12_000
 SELECTOR_TIMEOUT_MS = 8_000
+# Hard ceiling for one dispatched render: navigation + selector waits + launch +
+# margin. A worker stuck past this cannot wedge /query forever (issue: hang fix).
+RENDER_TOTAL_TIMEOUT_S = (GOTO_TIMEOUT_MS + SELECTOR_TIMEOUT_MS) / 1000 + 10
 
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -53,7 +62,10 @@ def _shutdown_locked() -> None:
 
 
 def get_browser() -> Browser:
-    """Return a live browser, relaunching once if the previous connection died."""
+    """Return a live browser, relaunching if the previous connection died.
+
+    Must only be called from the renderer worker thread (Playwright affinity).
+    """
     global _BROWSER
     with _LOCK:
         if _BROWSER is not None and _BROWSER.is_connected():
@@ -67,36 +79,106 @@ def get_browser() -> Browser:
         except Exception:
             _shutdown_locked()
             raise
-        atexit.register(_shutdown)
         return _BROWSER
 
 
-def _shutdown() -> None:
-    with _LOCK:
-        _shutdown_locked()
+@dataclass
+class _RenderJob:
+    url: str
+    settle_ms: int
+    wait_for: str | None
+    future: Future[str]
+
+
+_QUEUE: queue.Queue[_RenderJob | None] = queue.Queue()
+_WORKER: threading.Thread | None = None
+_WORKER_BOOT_LOCK = threading.Lock()
+
+
+def _render_page(url: str, settle_ms: int, wait_for: str | None) -> str:
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+    browser = get_browser()
+    page = browser.new_page(user_agent=_USER_AGENT)
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
+        if wait_for:
+            with contextlib.suppress(PlaywrightTimeoutError):
+                page.wait_for_selector(wait_for, timeout=SELECTOR_TIMEOUT_MS)
+        else:
+            page.wait_for_timeout(settle_ms)
+        return page.content()
+    finally:
+        with contextlib.suppress(Exception):
+            page.close()
+
+
+def _render_once(url: str, settle_ms: int, wait_for: str | None) -> str:
+    """One render attempt; relaunch + retry ONCE when the connection died mid-flight."""
+    from playwright.sync_api import Error as PlaywrightError
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+    try:
+        return _render_page(url, settle_ms, wait_for)
+    except PlaywrightTimeoutError:
+        raise  # a slow page is not a dead connection — no relaunch storm
+    except PlaywrightError as exc:
+        msg = str(exc).lower()
+        if "closed" not in msg and "crash" not in msg:
+            raise
+        _shutdown_locked()  # worker thread owns the connection — safe to tear down
+        return _render_page(url, settle_ms, wait_for)
+
+
+def _worker_main() -> None:
+    try:
+        while True:
+            job = _QUEUE.get()
+            if job is None:  # shutdown sentinel
+                break
+            try:
+                job.future.set_result(_render_once(job.url, job.settle_ms, job.wait_for))
+            except BaseException as exc:  # transported to the waiting caller
+                job.future.set_exception(exc)
+    finally:
+        with contextlib.suppress(Exception):
+            _shutdown_locked()  # on the worker thread — Playwright affinity
+
+
+def _ensure_worker() -> None:
+    global _WORKER
+    with _WORKER_BOOT_LOCK:
+        if _WORKER is None or not _WORKER.is_alive():
+            _WORKER = threading.Thread(target=_worker_main, name="pc-renderer", daemon=True)
+            _WORKER.start()
+
+
+def _shutdown_worker() -> None:
+    global _WORKER
+    with _WORKER_BOOT_LOCK:
+        worker, _WORKER = _WORKER, None
+    if worker is not None and worker.is_alive():
+        _QUEUE.put(None)
+        worker.join(timeout=5)
+
+
+atexit.register(_shutdown_worker)
 
 
 def render(url: str, settle_ms: int = 1_500, wait_for: str | None = None) -> str:
     """Load a page in headless Chromium and return the settled HTML.
+
+    Any calling thread may invoke this: the job is dispatched to the dedicated
+    renderer worker (Playwright affinity + serialization, issue #6). Bounded by
+    RENDER_TOTAL_TIMEOUT_S so a wedged page degrades the source instead of
+    hanging /query.
 
     wait_for: optional CSS selector to await (e.g. the first product link) instead
     of relying on a fixed settle delay; a selector timeout here is non-fatal — the
     settled HTML is still returned. Navigation itself is hard-capped, so the whole
     call finishes in roughly GOTO_TIMEOUT_MS + SELECTOR_TIMEOUT_MS.
     """
-    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-
-    with _RENDER_LOCK:
-        browser = get_browser()
-        page = browser.new_page(user_agent=_USER_AGENT)
-        try:
-            page.goto(url, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
-            if wait_for:
-                with contextlib.suppress(PlaywrightTimeoutError):
-                    page.wait_for_selector(wait_for, timeout=SELECTOR_TIMEOUT_MS)
-            else:
-                page.wait_for_timeout(settle_ms)
-            return page.content()
-        finally:
-            with contextlib.suppress(Exception):
-                page.close()
+    _ensure_worker()
+    job = _RenderJob(url=url, settle_ms=settle_ms, wait_for=wait_for, future=Future())
+    _QUEUE.put(job)
+    return job.future.result(timeout=RENDER_TOTAL_TIMEOUT_S)

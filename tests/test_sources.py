@@ -98,6 +98,45 @@ def test_render_serializes_concurrent_callers(monkeypatch: pytest.MonkeyPatch) -
     assert peak == 1
 
 
+def test_render_relaunches_and_retries_once_on_dead_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A connection that dies mid-render is torn down and the render retried once.
+
+    Live failure this replaces: currys/scan degraded EVERY query with "TargetClosedError:
+    Playwright connection closed" once the browser died — render() had no in-call
+    recovery, so the source stayed broken until the process was restarted.
+    """
+    playwright = pytest.importorskip("playwright.sync_api")
+    from price_compare.sources import browser as browser_mod
+
+    attempts = 0
+
+    class DeadOncePage:
+        def goto(self, url: str, **kwargs: object) -> None:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise playwright.Error("Target closed, check the page has been closed")
+
+        def wait_for_timeout(self, ms: int) -> None:
+            pass
+
+        def content(self) -> str:
+            return "<html>recovered</html>"
+
+        def close(self) -> None:
+            pass
+
+    class FakeBrowser:
+        def new_page(self, **kwargs: object) -> DeadOncePage:
+            return DeadOncePage()
+
+    monkeypatch.setattr(browser_mod, "get_browser", lambda: FakeBrowser())
+    assert browser_mod.render("https://example.com/") == "<html>recovered</html>"
+    assert attempts == 2
+
+
 def test_concurrent_request_budgets_wait_instead_of_locking(tmp_path: Path) -> None:
     """Two overlapping /query requests each hold their own Session.
 
