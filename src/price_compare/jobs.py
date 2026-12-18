@@ -55,6 +55,10 @@ def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
         CurrysAdapter(),
         ScanAdapter(),
     ]
+    if settings.websearch_enabled:
+        from .sources.websearch import WebSearchAdapter
+
+        adapters.append(WebSearchAdapter(settings=settings))
     if settings.cache_enabled:
         from .sources.cache import CachedAdapter
 

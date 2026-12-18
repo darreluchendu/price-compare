@@ -89,6 +89,10 @@ def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
                 region=settings.eneba_region,
             )
         )
+    if settings.websearch_enabled:
+        from .sources.websearch import WebSearchAdapter
+
+        adapters.append(WebSearchAdapter(settings=settings))
     if settings.cache_enabled:
         from .sources.cache import CachedAdapter
 

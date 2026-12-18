@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     search_cache_ttl_s: int = 900
     offers_cache_ttl_s: int = 1800
     cache_stale_grace_s: int = 86_400
+    # Tier-2 web discovery (issues #11/#12): DDG html endpoint → generic
+    # extractor. Coverage backstop for shops the registry does not know.
+    websearch_enabled: bool = True
+    websearch_max_results: int = 6
 
     @property
     def db_path(self) -> Path:
