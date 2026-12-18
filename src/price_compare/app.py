@@ -7,6 +7,7 @@ first and any LLM failure degrades silently to the regex intent (ADR 0004/0007).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +43,14 @@ HEALTH_HTML = """<!doctype html>
 
 def _gbp(minor: int) -> str:
     return f"£{minor / 100:,.2f}"
+
+
+_DSN_CREDS_RE = re.compile(r"://[^/@]+:[^/@]+@")
+
+
+def _safe_dsn(url: str) -> str:
+    """Mask user:pass in a DSN before it reaches /health."""
+    return _DSN_CREDS_RE.sub("://***@", url)
 
 
 def _get_session(request: Request) -> Iterator[Session]:
@@ -127,7 +136,9 @@ def create_app(
 
     @app.get("/health", response_class=HTMLResponse)
     def health() -> HTMLResponse:
-        return HTMLResponse(HEALTH_HTML.format(version=__version__, db_url=settings.db_url))
+        return HTMLResponse(
+            HEALTH_HTML.format(version=__version__, db_url=_safe_dsn(settings.db_url))
+        )
 
     @app.get("/health.json")
     def health_json() -> JSONResponse:
@@ -169,6 +180,9 @@ def create_app(
                 else default_adapters(settings, db)
             )
             outcome = run_query(adapters_to_use, intent)
+            # Persist CallBudget counters (and any stored rows) — a request session
+            # that never commits would silently defeat the daily source budgets.
+            db.commit()
         return templates.TemplateResponse(
             request, "query.html", common(q=q, intent=intent, outcome=outcome)
         )

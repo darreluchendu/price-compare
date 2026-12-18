@@ -9,6 +9,7 @@ but stays unverified for display until history exists.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -35,6 +36,9 @@ class SyncReport:
     skipped_duplicate: int = 0
     unmatched: int = 0
     rejected: list[RejectedDeal] = field(default_factory=list)
+
+
+log = logging.getLogger(__name__)
 
 
 def _claimed_discount_pct(was_minor: int, now_minor: int) -> float:
@@ -89,55 +93,69 @@ def sync_hukd_deals(
     deals = adapter.recent_deals(limit)
     report.deals_seen = len(deals)
     for deal in deals:
-        best = _best_match(session, deal)
-        if best is None:
-            report.unmatched += 1
+        try:
+            stored = _sync_one_deal(session, adapter, deal, report)
+        except Exception as exc:  # noqa: BLE001 — one bad deal must not sink the run
+            log.warning("hukd deal %s skipped: %s: %s", deal.url, type(exc).__name__, exc)
+            report.rejected.append(RejectedDeal(url=deal.url, kinds=("error",)))
             continue
-        _score, _item, variant, _product = best
-        hits = [
-            Hit(
-                source=adapter.name,
-                product_name=deal.title,
-                url=deal.url,
-                price_minor=deal.price_minor,
-                ref=deal.thread_id,
-            )
-        ]
-        offers = adapter.offers_for(hits[0])
-        if not offers:
-            continue
-        offer = offers[0]
-        if offer.was_price_minor is not None:
-            history = [
-                PricePoint(price_minor=point)
-                for (point,) in session.execute(
-                    select(PriceHistory.price_minor).where(
-                        PriceHistory.variant_id == variant.id
-                    )
-                ).all()
-            ]
-            violations = DiscountClaimVerifier(
-                DiscountClaim(
-                    source=offer.source,
-                    url=offer.url,
-                    current_price_minor=offer.price_minor,
-                    claimed_was_minor=offer.was_price_minor,
-                    claimed_discount_pct=_claimed_discount_pct(
-                        offer.was_price_minor, offer.price_minor
-                    ),
-                ),
-                history,
-            ).check()
-            blocking = [v for v in violations if v.kind == "discount_was_inflated"]
-            if blocking:
-                report.rejected.append(
-                    RejectedDeal(url=offer.url, kinds=tuple(v.kind for v in violations))
-                )
-                continue
-        if _is_duplicate(session, offer):
-            report.skipped_duplicate += 1
-            continue
-        store_offers(session, variant, [offer])
-        report.stored += 1
-    session.commit()
+        if stored:
+            report.stored += 1
+    session.commit()  # always commit: persists per-source budget counters too
     return report
+
+
+def _sync_one_deal(
+    session: Session, adapter: HukdAdapter, deal: DealFacts, report: SyncReport
+) -> bool:
+    """Match + guard + store one deal; returns True when an offer was stored."""
+    best = _best_match(session, deal)
+    if best is None:
+        report.unmatched += 1
+        return False
+    _score, _item, variant, _product = best
+    hits = [
+        Hit(
+            source=adapter.name,
+            product_name=deal.title,
+            url=deal.url,
+            price_minor=deal.price_minor,
+            ref=deal.thread_id,
+        )
+    ]
+    offers = adapter.offers_for(hits[0])
+    if not offers:
+        return False
+    offer = offers[0]
+    if offer.was_price_minor is not None:
+        history = [
+            PricePoint(price_minor=point)
+            for (point,) in session.execute(
+                select(PriceHistory.price_minor).where(
+                    PriceHistory.variant_id == variant.id
+                )
+            ).all()
+        ]
+        violations = DiscountClaimVerifier(
+            DiscountClaim(
+                source=offer.source,
+                url=offer.url,
+                current_price_minor=offer.price_minor,
+                claimed_was_minor=offer.was_price_minor,
+                claimed_discount_pct=_claimed_discount_pct(
+                    offer.was_price_minor, offer.price_minor
+                ),
+            ),
+            history,
+        ).check()
+        blocking = [v for v in violations if v.kind == "discount_was_inflated"]
+        if blocking:
+            report.rejected.append(
+                RejectedDeal(url=offer.url, kinds=tuple(v.kind for v in violations))
+            )
+            return False
+    if _is_duplicate(session, offer):
+        report.skipped_duplicate += 1
+        return False
+    store_offers(session, variant, [offer])
+    return True

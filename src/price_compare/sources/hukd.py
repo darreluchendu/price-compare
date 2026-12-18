@@ -32,6 +32,7 @@ from .base import Hit, ParsedOffer
 from .budget import BudgetExceeded, CallBudget
 
 _BASE = "https://www.hotukdeals.com"
+_BASE_HOST = urlparse(_BASE).netloc
 _SITEMAP_INDEX = f"{_BASE}/sitemap/sitemap.xml.gz"
 _ROBOTS_URL = f"{_BASE}/robots.txt"
 _DEALS_INDEX_RE = re.compile(r"/sitemap/sitemap-index-deals-(\d+)\.xml\.gz$")
@@ -227,6 +228,9 @@ class HukdAdapter:
         if not url.startswith(_BASE):
             raise HukdBlocked(f"off-site URL refused: {url}")
         parsed = urlparse(url)
+        # prefix checks alone pass "https://www.hotukdeals.com.evil.com/…": pin the host.
+        if parsed.netloc != _BASE_HOST or parsed.scheme not in ("http", "https"):
+            raise HukdBlocked(f"off-site URL refused: {url}")
         if parsed.query:
             raise HukdBlocked(f"parameterised URL refused (ADR 0006): {url}")
         for prefix in HARD_DISALLOWED_PREFIXES:

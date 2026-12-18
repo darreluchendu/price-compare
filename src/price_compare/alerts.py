@@ -156,6 +156,18 @@ def evaluate_and_fire(
             status="suppressed", reason="verifier violations", violations=tuple(violations)
         )
 
+    # Discount guardrail: only fires when history-backed savings clear the bar.
+    # Runs BEFORE any rows are added — a suppressed return leaves the session clean
+    # (jobs commit only on fired/failed; dirty rows would leak into a later commit).
+    if history:
+        highest = max(p.price_minor for p in history)
+        if highest > 0:
+            discount_pct = (highest - offer.price_minor) / highest * 100
+            if discount_pct < config.min_discount_pct_vs_history:
+                return AlertOutcome(
+                    status="suppressed", reason="discount below guardrail"
+                )
+
     # Acceptance: a computed landed cost is stored as its own evidence row.
     if landed is not None:
         lc_payload = landed.evidence
@@ -171,16 +183,6 @@ def evaluate_and_fire(
                 payload_excerpt=str(lc_payload["summary"]),
             )
         )
-
-    # Discount guardrail: only fires when history-backed savings clear the bar.
-    if history:
-        highest = max(p.price_minor for p in history)
-        if highest > 0:
-            discount_pct = (highest - offer.price_minor) / highest * 100
-            if discount_pct < config.min_discount_pct_vs_history:
-                return AlertOutcome(
-                    status="suppressed", reason="discount below guardrail"
-                )
 
     evidence = Evidence(
         source=offer.source,

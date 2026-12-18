@@ -173,7 +173,11 @@ def send_daily_digest(
     chosen: AlertTransport = transport or HttpxWebhookTransport(webhook or "")
     with session_factory() as session:
         digest = build_digest(session, day=(day or datetime.now(UTC)).date())
-        chosen.send(render_digest(digest))
+        try:
+            chosen.send(render_digest(digest))
+        except Exception as exc:  # noqa: BLE001 — degrade like every other job
+            log.warning("daily digest send failed: %s: %s", type(exc).__name__, exc)
+            return False
     return True
 
 
