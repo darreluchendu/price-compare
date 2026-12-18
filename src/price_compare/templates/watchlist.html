@@ -3,8 +3,9 @@
 {% block content %}
 <h1>Watchlist</h1>
 {% if rows %}
+<div class="card"><div class="table-scroll">
 <table>
-  <tr><th>Product</th><th>Variant</th><th>Target</th><th>Best in-stock offer</th><th></th></tr>
+  <thead><tr><th>Product</th><th>Variant</th><th>Target</th><th>Best in-stock offer</th><th></th></tr></thead>
   {% for item, variant, product in rows %}
   {% set best_offer = best[item.id] %}
   <tr>
@@ -21,14 +22,15 @@
       {% endif %}
     </td>
     <td>
-      <button hx-get="/watchlist/{{ item.id }}/history" hx-target="#history-{{ item.id }}"
-              hx-swap="innerHTML">history</button>
+      <button class="secondary" hx-get="/watchlist/{{ item.id }}/history" hx-target="#history-{{ item.id }}"
+             hx-swap="innerHTML">history</button>
     </td>
   </tr>
   <tr><td colspan="5"><div id="history-{{ item.id }}"></div></td></tr>
   {% endfor %}
 </table>
+</div></div>
 {% else %}
-<p>Watchlist is empty. Add items from the database or a search that matched your products.</p>
+<div class="empty">Watchlist is empty. Add items from the database or a search that matched your products.</div>
 {% endif %}
 {% endblock %}

@@ -5,8 +5,9 @@
 
 <h2>Watchlist moves (yesterday → today)</h2>
 {% if digest.moves %}
+<div class="card"><div class="table-scroll">
 <table>
-  <tr><th>Product</th><th>Variant</th><th>Yesterday</th><th>Today</th><th>Δ</th></tr>
+  <thead><tr><th>Product</th><th>Variant</th><th>Yesterday</th><th>Today</th><th>Δ</th></tr></thead>
   {% for move in digest.moves %}
   {% set delta = move.delta_minor %}
   <tr>
@@ -24,14 +25,16 @@
   </tr>
   {% endfor %}
 </table>
+</div></div>
 {% else %}
-<p>No price moves recorded for this window.</p>
+<div class="empty">No price moves recorded for this window.</div>
 {% endif %}
 
 <h2>Under target</h2>
 {% if digest.under_budget %}
+<div class="card"><div class="table-scroll">
 <table>
-  <tr><th>Product</th><th>Variant</th><th>Price</th><th>Target</th><th>Evidence</th></tr>
+  <thead><tr><th>Product</th><th>Variant</th><th>Price</th><th>Target</th><th>Evidence</th></tr></thead>
   {% for cand in digest.under_budget %}
   <tr>
     <td>{{ cand.product_name }}</td>
@@ -42,7 +45,8 @@
   </tr>
   {% endfor %}
 </table>
+</div></div>
 {% else %}
-<p>Nothing under its target right now.</p>
+<div class="empty">Nothing under its target right now.</div>
 {% endif %}
 {% endblock %}

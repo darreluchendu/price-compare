@@ -28,8 +28,9 @@
 {% endif %}
 
 {% if outcome.results %}
+<div class="card"><div class="table-scroll">
 <table>
-  <tr><th>Product</th><th>Retailer</th><th>Price</th><th>Stock</th><th>Evidence</th></tr>
+  <thead><tr><th>Product</th><th>Retailer</th><th>Price</th><th>Stock</th><th>Evidence</th></tr></thead>
   {% for r in outcome.results %}
   <tr>
     <td>{{ r.product_name }} <small>({{ r.source }})</small></td>
@@ -51,8 +52,9 @@
   {% endif %}
   {% endfor %}
 </table>
+</div></div>
 {% else %}
-<p>No results within your stated cap. Sources that failed are listed above; others found nothing.</p>
+<div class="empty">No results within your stated cap. Sources that failed are listed above; others found nothing.</div>
 {% endif %}
 {% elif q.strip() %}
 <p>No query yet.</p>

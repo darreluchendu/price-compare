@@ -1,10 +1,10 @@
 {% if points %}
-<ul>
+<ul class="history-list">
   {% for point in points %}
-  <li><small>{{ point.captured_at.strftime('%d %b %Y %H:%M') }} UTC ·
-      <span class="price">{{ point.price_minor|gbp }}</span> · {{ point.source }}</small></li>
+  <li><span>{{ point.captured_at.strftime('%d %b %Y %H:%M') }} UTC ·
+      <span class="price">{{ point.price_minor|gbp }}</span> · {{ point.source }}</span></li>
   {% endfor %}
 </ul>
 {% else %}
-<p><small>No price history recorded yet.</small></p>
+<div class="empty">No price history recorded yet.</div>
 {% endif %}

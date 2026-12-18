@@ -11,8 +11,9 @@
 </p>
 {% if recent %}
 <h2>Latest stored offers</h2>
+<div class="card"><div class="table-scroll">
 <table>
-  <tr><th>Product</th><th>Variant</th><th>Retailer</th><th>Price</th><th>Source</th></tr>
+  <thead><tr><th>Product</th><th>Variant</th><th>Retailer</th><th>Price</th><th>Source</th></tr></thead>
   {% for offer, variant, product in recent %}
   <tr>
     <td>{{ product.name }}</td>
@@ -23,7 +24,8 @@
   </tr>
   {% endfor %}
 </table>
+</div></div>
 {% else %}
-<p>No stored offers yet — run a search or let the scheduler refresh the watchlist.</p>
+<div class="empty">No stored offers yet — run a search or let the scheduler refresh the watchlist.</div>
 {% endif %}
 {% endblock %}
