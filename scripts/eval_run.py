@@ -54,7 +54,8 @@ def _make_reranker(settings: Settings):
 
         try:
             return rerank_relevant(query, names, model_name=settings.llm_model)
-        except Exception:
+        except Exception as exc:  # observability: silent gate-only runs mislead tuning
+            print(f"[warn] reranker unavailable ({exc!r}); gate-only for this call", file=sys.stderr)
             return None
 
     return rerank
@@ -67,7 +68,19 @@ def _score(case: dict[str, Any], outcome: Any) -> dict[str, Any]:
     excludes = [t.lower() for t in case.get("must_exclude", [])]
 
     hit = all(any(tok in h for h in hay) for tok in includes) if includes else True
-    leaks = sorted({tok for tok in excludes if any(tok in h for h in hay)})
+    # Bundle semantics: an exclude token only leaks when the offending result
+    # also lacks every must_include token ("PS5 + DualSense bundle" is a console,
+    # a bare "DualSense controller" is an accessory). No includes = no exemption.
+    leaks = sorted(
+        {
+            tok
+            for tok in excludes
+            if any(
+                tok in h and not (includes and all(inc in h for inc in includes))
+                for h in hay
+            )
+        }
+    )
     cap = case.get("price_cap_minor")
     cap_ok = cap is None or all(r.price_minor is not None and r.price_minor <= cap for r in results)
     count_ok = case.get("min_results", 0) <= len(results) <= case.get("max_results", 25)

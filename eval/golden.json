@@ -136,7 +136,11 @@
       "id": "ps5-console",
       "query": "ps5 console",
       "category": "consoles",
-      "must_include": ["console"],
+      "note": "essence tokens, not the word 'console' — bundle listings name the device",
+      "must_include": [
+        "ps5",
+        "playstation 5"
+      ],
       "must_exclude": ["controller", "dualsense", "skin", "plate"],
       "min_results": 0,
       "max_results": 25
