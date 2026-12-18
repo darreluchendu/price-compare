@@ -47,6 +47,7 @@ class RefreshReport:
 def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
     """Refresh-set adapters; HUKD has its own sync job."""
     from .sources.currys import CurrysAdapter
+    from .sources.ebay import EbayItemAdapter
     from .sources.pricespy import PriceSpyAdapter
     from .sources.scan import ScanAdapter
 
@@ -55,6 +56,8 @@ def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
         CurrysAdapter(),
         ScanAdapter(),
     ]
+    if settings.ebay_enabled:
+        adapters.append(EbayItemAdapter(enabled=settings.ebay_enabled))
     if settings.websearch_enabled:
         from .sources.websearch import WebSearchAdapter
 

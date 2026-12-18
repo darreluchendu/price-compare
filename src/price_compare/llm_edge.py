@@ -80,6 +80,11 @@ RERANK_INSTRUCTIONS = (
     "Candidates marked [derivative] are in-game currency packs, DLC, season passes,\n"
     "free apps or merchandise: keep them only if the query mentions such an add-on,\n"
     "and always rank them after the base product.\n"
+    "When the query names a platform (PC, Steam, Xbox, PS5, Switch), keep listings\n"
+    "for that platform first; drop other platforms only when the query's platform\n"
+    "has no match among the candidates. A candidate's [platform] tag is authoritative.\n"
+    "When the query asks for a console or device itself, drop accessory-only listings\n"
+    "(controllers, headsets, cases, cables, skins) unless the query names the accessory.\n"
     'Example — query "fc 27", candidates:\n'
     "0. EA FC 27 - 1050 FC Points Key [derivative]\n"
     "1. EA SPORTS FC 27 (full game, Steam key)\n"

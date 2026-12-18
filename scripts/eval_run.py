@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -32,8 +33,19 @@ from price_compare.query import parse_intent, run_query  # noqa: E402
 PASS_THRESHOLD = 0.95
 
 
+_TM_MAP = str.maketrans({"™": " ", "®": " ", "©": " ", "’": "'", "‘": "'"})
+
+
 def _hay(result: Any) -> str:
-    return f"{result.product_name} {result.retailer or ''}".lower()
+    # ™/® between words ("FC™ 27") must not break substring matching.
+    text = (
+        result.product_name.translate(_TM_MAP)
+        + " "
+        + (result.retailer or "")
+        + " "
+        + (result.platform or "")
+    )
+    return re.sub(r"\s+", " ", text.lower())
 
 
 def _make_reranker(settings: Settings):
@@ -77,6 +89,16 @@ def _score(case: dict[str, Any], outcome: Any) -> dict[str, Any]:
         "n_results": len(results),
         "leaks": leaks,
         "errors": dict(outcome.errors),
+        "top_results": [
+            {
+                "name": r.product_name,
+                "source": r.source,
+                "retailer": r.retailer,
+                "price_minor": r.price_minor,
+                "platform": r.platform,
+            }
+            for r in results[:8]
+        ],
     }
 
 

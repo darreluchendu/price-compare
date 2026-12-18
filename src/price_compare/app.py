@@ -65,6 +65,7 @@ DbSession = Annotated[Session, Depends(_get_session)]
 def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
     """Build the live source set (kill switches respected)."""
     from .sources.currys import CurrysAdapter
+    from .sources.ebay import EbayItemAdapter
     from .sources.eneba import EnebaAdapter
     from .sources.hukd import HukdAdapter
     from .sources.pricespy import PriceSpyAdapter
@@ -89,6 +90,8 @@ def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
                 region=settings.eneba_region,
             )
         )
+    if settings.ebay_enabled:
+        adapters.append(EbayItemAdapter(enabled=settings.ebay_enabled))
     if settings.websearch_enabled:
         from .sources.websearch import WebSearchAdapter
 

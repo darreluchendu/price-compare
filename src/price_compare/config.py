@@ -29,6 +29,9 @@ SOURCE_REGISTRY: dict[str, SourceConfig] = {
     # Game keys: catalog scan costs ~70 sitemap fetches per refresh; query-time
     # fetches are per product page.
     "eneba": SourceConfig("eneba", "html"),
+    # eBay: robots.txt disallows /sch/ search, so only robots-allowed /itm/ item
+    # pages can be tracked (URL-paste flow) — never search scraping (ADR 0006).
+    "ebay": SourceConfig("ebay", "html"),
 }
 
 
@@ -46,6 +49,8 @@ class Settings(BaseSettings):
     # Eneba game keys: kill switch + region slug suffix (sitemap products end in it).
     eneba_enabled: bool = True
     eneba_region: str = "united-kingdom"
+    # eBay item-page tracking (URL-paste only; robots disallows /sch/ search).
+    ebay_enabled: bool = True
     # Optional LLM query augmentation (ADR 0004): off by default; deterministic
     # parsing always runs first and the LLM never sets prices or verdicts.
     llm_intent_enabled: bool = False

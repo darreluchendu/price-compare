@@ -198,7 +198,9 @@ def run_query(
     rank: dict[int, int] = {}
     if reranker is not None and within:
         names = [
-            f"{r.product_name}" + (f" — sold by {r.retailer}" if r.retailer else "")
+            f"{r.product_name}"
+            + (f" — sold by {r.retailer}" if r.retailer else "")
+            + (f" [{r.platform}]" if r.platform else "")
             for _, r in within
         ]
         order = reranker(intent.query_text, names)
