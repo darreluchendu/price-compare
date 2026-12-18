@@ -1,13 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}price-compare{% endblock %}</title>
+  <script>
+    // Dark by default; an explicit saved choice wins (issue #16). Runs before
+    // first paint so there is no flash of the wrong theme.
+    if (localStorage.getItem("pc-theme") === "light") document.documentElement.dataset.theme = "light";
+  </script>
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   <style>
     :root {
-      color-scheme: light dark;
+      color-scheme: light;
       --bg: #f6f7f9;
       --surface: #ffffff;
       --surface-2: #eef0f4;
@@ -27,26 +32,25 @@
       --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
       --radius: 10px;
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f1216;
-        --surface: #171b21;
-        --surface-2: #1e242c;
-        --text: #e8ebef;
-        --muted: #9aa3af;
-        --border: #2a313a;
-        --accent: #8f97ff;
-        --accent-hover: #a5abff;
-        --accent-contrast: #10131a;
-        --accent-soft: rgba(143, 151, 255, .14);
-        --ok: #5dd392;
-        --ok-bg: rgba(93, 211, 146, .13);
-        --bad: #ff8b84;
-        --bad-bg: rgba(255, 139, 132, .13);
-        --warn: #e3b34c;
-        --warn-bg: rgba(227, 179, 76, .12);
-        --shadow: 0 1px 2px rgba(0, 0, 0, .4);
-      }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f1216;
+      --surface: #171b21;
+      --surface-2: #1e242c;
+      --text: #e8ebef;
+      --muted: #9aa3af;
+      --border: #2a313a;
+      --accent: #8f97ff;
+      --accent-hover: #a5abff;
+      --accent-contrast: #10131a;
+      --accent-soft: rgba(143, 151, 255, .14);
+      --ok: #5dd392;
+      --ok-bg: rgba(93, 211, 146, .13);
+      --bad: #ff8b84;
+      --bad-bg: rgba(255, 139, 132, .13);
+      --warn: #e3b34c;
+      --warn-bg: rgba(227, 179, 76, .12);
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4);
     }
 
     * { box-sizing: border-box; }
@@ -81,6 +85,7 @@
     }
     nav a:hover { color: var(--text); background: var(--surface-2); }
     nav a.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+    #theme-toggle { margin-left: .5rem; line-height: 1; padding: .35rem .6rem; font-size: 1rem; }
 
     main { padding: 1.75rem 1.25rem 2.5rem; max-width: 64rem; margin: 0 auto; }
     h1 { font-size: 1.55rem; letter-spacing: -.02em; margin: 0 0 1.1rem; }
@@ -197,10 +202,24 @@
     <a href="/watchlist" class="{{ 'active' if path.startswith('/watchlist') }}">Watchlist</a>
     <a href="/digest" class="{{ 'active' if path == '/digest' }}">Digest</a>
   </nav>
+  <button id="theme-toggle" class="secondary" type="button" aria-label="Switch between light and dark theme" title="Switch theme">☾</button>
 </header>
 <main>
 {% block content %}{% endblock %}
 </main>
 <footer>v{{ version }} — every number links to the evidence it came from.</footer>
+<script>
+  (() => {
+    const root = document.documentElement;
+    const btn = document.getElementById("theme-toggle");
+    const paint = () => { btn.textContent = root.dataset.theme === "dark" ? "☾" : "☀"; };
+    paint();
+    btn.addEventListener("click", () => {
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+      localStorage.setItem("pc-theme", root.dataset.theme);
+      paint();
+    });
+  })();
+</script>
 </body>
 </html>
