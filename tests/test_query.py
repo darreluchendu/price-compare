@@ -178,3 +178,13 @@ def test_price_cap_still_applies() -> None:
     )
     # Fixture offer prices start at £10.00+ → within the £5 cap? No: 1000+ > 500.
     assert outcome.results == []
+
+
+def test_relevance_sort_beats_source_order_under_per_source_cap() -> None:
+    weak = Hit(source="fake", product_name="Monitor Stand 27", url="https://example.com/stand")
+    strong = Hit(source="fake", product_name="27 Inch 4K IPS Monitor", url="https://example.com/m")
+    adapter = _FakeAdapter([weak, strong])
+    outcome = run_query([adapter], Intent(query_text="27 inch 4k ips monitor"), per_source=1)
+    # Scan-style sources lead with merely-related hits; the strongest-overlap
+    # product must be the one whose offers get fetched.
+    assert [r.product_name for r in outcome.results] == ["27 Inch 4K IPS Monitor"]

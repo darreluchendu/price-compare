@@ -21,7 +21,7 @@ from price_compare.models import (
     Product,
     Variant,
 )
-from price_compare.sources import idealo, ocuk, pricespy, serpapi
+from price_compare.sources import idealo, ocuk, pricespy, scan, serpapi
 from price_compare.sources.base import Hit, ParsedOffer
 from price_compare.sources.store import store_offers
 
@@ -223,6 +223,42 @@ def test_pricespy_search_strips_price_bleed_from_titles(monkeypatch: pytest.Monk
     assert len(hits) == 1
     assert hits[0].product_name == "Ninja Foodi Max Dual Zone AF400 9.5L Air Fryer 2470 W"
     assert "£" not in hits[0].product_name
+
+
+def test_pricespy_category_routes_by_whole_token_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = pricespy.PriceSpyAdapter()
+    requested: list[str] = []
+
+    def fake_get(url: str) -> str:
+        requested.append(url)
+        if url.endswith("/categories"):
+            return (
+                "<html><body>"
+                '<a href="/c/slippers">Slippers</a>'
+                '<a href="/c/monitors">Monitors</a>'
+                '<a href="/c/lip-care">Lip Care</a>'
+                "</body></html>"
+            )
+        return (
+            '<html><body><a href="/product.php?p=9">'
+            "LG UltraFine 27 4K IPS Monitor</a></body></html>"
+        )
+
+    monkeypatch.setattr(adapter, "_get", fake_get)
+    hits = adapter.search("27 inch 4k ips monitor under £300")
+    # "ips" lives inside "slippers" but is not a whole token — only /c/monitors
+    # may match (the old substring scoring routed this query to /c/slippers).
+    assert any(url.endswith("/c/monitors") for url in requested), requested
+    assert not any("/c/slippers" in url for url in requested)
+    assert hits and "UltraFine" in hits[0].product_name
+
+
+def test_scan_clean_title_drops_doubled_name() -> None:
+    doubled = "Blackmagic Design SmartView Duo 2Blackmagic Design SmartView Duo 2"
+    assert scan._clean_title(doubled) == "Blackmagic Design SmartView Duo 2"
+    assert scan._clean_title('  27" 4K IPS   Monitor ') == '27" 4K IPS Monitor'
+    # A legitimately repeated word is not a doubled title.
+    assert scan._clean_title("AA AA") == "AA AA"
 
 
 # ------------------------------------------------------------------- idealo

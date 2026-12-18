@@ -127,7 +127,7 @@ def run_query(
 
     def work(adapter: Adapter) -> tuple[list[tuple[Hit, ParsedOffer]], str | None]:
         try:
-            found = adapter.search(intent.query_text)[:per_source]
+            found = adapter.search(intent.query_text)
             # Deterministic relevance gate (issue #5): never spend offer-fetch
             # budget on products that share no content word with the query —
             # pricespy's category dumps used to return whole listings as hits.
@@ -138,6 +138,12 @@ def run_query(
                 for h in found
                 if not query_tokens or tokens_overlap(intent.query_text, h.product_name)
             ]
+            # Rank by overlap BEFORE truncating to per_source: scan's raw
+            # search order used to lead with signage panels and accessory junk,
+            # so the budget went to merely-related hits instead of the product.
+            if query_tokens:
+                hits.sort(key=lambda h: -len(query_tokens & content_tokens(h.product_name)))
+            hits = hits[:per_source]
         except Exception as exc:  # scraping is untrusted input; degrade per source
             return [], f"unavailable: {type(exc).__name__}: {exc}"
 

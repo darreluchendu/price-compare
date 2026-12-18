@@ -22,6 +22,20 @@ def _price_minor(price: str) -> int:
     return int(round(float(re.sub(r"[^\d.]", "", str(price))) * 100))
 
 
+def _clean_title(text: str) -> str:
+    """Collapse whitespace and drop the doubled-name artifact.
+
+    Scan's listing anchors nest the product name in two sibling spans, so
+    ``text()`` concatenates it twice ("…Duo 2Blackmagic Design SmartView Duo 2").
+    When both halves of the collapsed text are identical, keep one.
+    """
+    t = re.sub(r"\s+", " ", text).strip()
+    half = len(t) // 2
+    if half and t[:half] == t[half:]:
+        t = t[:half].strip()
+    return t
+
+
 class ScanAdapter:
     name = SOURCE_REGISTRY["scan"].name
 
@@ -45,7 +59,7 @@ class ScanAdapter:
             href = node.attributes.get("href") or ""
             if not _PRODUCT_HREF.match(href) or href in seen:
                 continue
-            title = node.text().strip() or ""
+            title = _clean_title(node.text())
             if len(title) < 8:
                 continue  # image-only anchor; the titled duplicate carries the name
             seen.add(href)

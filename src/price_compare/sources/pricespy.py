@@ -79,6 +79,26 @@ def extract_shop_names(html: str) -> dict[int, str]:
     return names
 
 
+def _stems(word: str) -> set[str]:
+    base = word.rstrip("s") if len(word) > 3 else word
+    return {base, word, base + "s"}
+
+
+def _category_score(words: list[str], slug_part: str) -> int:
+    """Count query words matching the slug as whole tokens.
+
+    Substring matching was too loose: "ips" lives inside "sl-ips-pers", so a
+    monitor query could route to /c/slippers (alphabetical tie-break) and dump
+    44 slipper hits past the relevance gate. Match stems of split slug tokens
+    only ("monitors" matches "monitor"; "slippers" does not match "ips").
+    """
+    slug_stems: set[str] = set()
+    for token in re.split(r"[^a-z0-9]+", slug_part):
+        if token:
+            slug_stems |= _stems(token)
+    return sum(1 for w in words if slug_stems & _stems(w))
+
+
 class PriceSpyAdapter:
     name = SOURCE_REGISTRY["pricespy"].name
 
@@ -111,7 +131,7 @@ class PriceSpyAdapter:
             if not href.startswith("/c/"):
                 continue
             slug_part = href.rsplit("/c/", 1)[-1]
-            score = sum(1 for w in words if w in slug_part or w.rstrip("s") in slug_part)
+            score = _category_score(words, slug_part)
             if score == 0:
                 continue
             candidate = (score, -len(slug_part), href)
