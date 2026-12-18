@@ -85,6 +85,7 @@ class QueryResult:
     evidence_url: str | None = None
     excerpt: str | None = None
     was_price_minor: int | None = None
+    platform: str | None = None
 
 
 @dataclass
@@ -148,6 +149,7 @@ def run_query(
                         evidence_url=offer.evidence_url or offer.url,
                         excerpt=offer.payload_excerpt,
                         was_price_minor=offer.was_price_minor,
+                        platform=offer.platform,
                     )
                 )
 

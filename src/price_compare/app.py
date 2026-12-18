@@ -66,6 +66,7 @@ DbSession = Annotated[Session, Depends(_get_session)]
 def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
     """Build the live source set with per-source daily budgets (kill switches respected)."""
     from .sources.currys import CurrysAdapter
+    from .sources.eneba import EnebaAdapter
     from .sources.hukd import HukdAdapter
     from .sources.pricespy import PriceSpyAdapter
     from .sources.scan import ScanAdapter
@@ -84,6 +85,14 @@ def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
                 budget=budget_for("hukd"),
                 enabled=settings.hukd_enabled,
                 recent_days=settings.hukd_recent_days,
+            )
+        )
+    if settings.eneba_enabled:
+        adapters.append(
+            EnebaAdapter(
+                budget=budget_for("eneba"),
+                enabled=settings.eneba_enabled,
+                region=settings.eneba_region,
             )
         )
     return adapters
@@ -206,14 +215,10 @@ def create_app(
                 .order_by(Offer.price_minor.asc())
             ).all()
             best[item.id] = offers[0] if offers else None
-        return templates.TemplateResponse(
-            request, "watchlist.html", common(rows=rows, best=best)
-        )
+        return templates.TemplateResponse(request, "watchlist.html", common(rows=rows, best=best))
 
     @app.get("/watchlist/{item_id}/history", response_class=HTMLResponse)
-    def watchlist_history(
-        request: Request, item_id: int, db: DbSession
-    ) -> HTMLResponse:
+    def watchlist_history(request: Request, item_id: int, db: DbSession) -> HTMLResponse:
         from .models import PriceHistory, WatchlistItem
 
         item = db.get(WatchlistItem, item_id)

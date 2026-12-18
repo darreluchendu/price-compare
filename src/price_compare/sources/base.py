@@ -39,6 +39,9 @@ class ParsedOffer:
     # "Was" price when the source states one (e.g. HUKD deal titles); feeds
     # DiscountClaimVerifier for fake-discount detection. None = no claim made.
     was_price_minor: int | None = None
+    # Platform labels as stated by the source (e.g. "Windows / Xbox One");
+    # surfaced as a UI chip. None when the source does not state one.
+    platform: str | None = None
 
 
 class Adapter(Protocol):

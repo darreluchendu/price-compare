@@ -103,10 +103,21 @@ def test_dashboard_renders_watchlist_state(factory: sessionmaker[Session]) -> No
 def test_query_page_ranks_and_applies_price_cap(factory: sessionmaker[Session]) -> None:
     hit = Hit(source="fake", product_name="Some monitor", url="https://example.com/p")
     offers = [
-        ParsedOffer(source="fake", retailer="Cheap Shop", url="https://example.com/a",
-                    price_minor=25000, evidence_url="https://example.com/ev-a"),
-        ParsedOffer(source="fake", retailer="Pricey Shop", url="https://example.com/b",
-                    price_minor=40000, in_stock=False, evidence_url="https://example.com/ev-b"),
+        ParsedOffer(
+            source="fake",
+            retailer="Cheap Shop",
+            url="https://example.com/a",
+            price_minor=25000,
+            evidence_url="https://example.com/ev-a",
+        ),
+        ParsedOffer(
+            source="fake",
+            retailer="Pricey Shop",
+            url="https://example.com/b",
+            price_minor=40000,
+            in_stock=False,
+            evidence_url="https://example.com/ev-b",
+        ),
     ]
     resp = _client(factory, [FakeAdapter([hit], offers)]).get(
         "/query", params={"q": "monitor under £300"}
@@ -122,21 +133,44 @@ def test_query_page_ranks_and_applies_price_cap(factory: sessionmaker[Session]) 
 def test_query_page_without_cap_keeps_everything(factory: sessionmaker[Session]) -> None:
     hit = Hit(source="fake", product_name="Some monitor", url="https://example.com/p")
     offers = [
-        ParsedOffer(source="fake", retailer="Cheap Shop", url="https://example.com/a",
-                    price_minor=25000),
-        ParsedOffer(source="fake", retailer="Pricey Shop", url="https://example.com/b",
-                    price_minor=40000, in_stock=False),
+        ParsedOffer(
+            source="fake", retailer="Cheap Shop", url="https://example.com/a", price_minor=25000
+        ),
+        ParsedOffer(
+            source="fake",
+            retailer="Pricey Shop",
+            url="https://example.com/b",
+            price_minor=40000,
+            in_stock=False,
+        ),
     ]
     resp = _client(factory, [FakeAdapter([hit], offers)]).get("/query", params={"q": "monitor"})
     assert "£250.00" in resp.text
     assert "£400.00" in resp.text  # no cap stated ⇒ nothing filtered
 
 
+def test_query_page_shows_platform_chip(factory: sessionmaker[Session]) -> None:
+    hit = Hit(source="fake", product_name="Stray", url="https://example.com/buy")
+    offer = ParsedOffer(
+        source="fake",
+        retailer="Eneba",
+        url="https://example.com/buy",
+        price_minor=1068,
+        platform="Windows / Xbox One",
+    )
+    resp = _client(factory, [FakeAdapter([hit], [offer])]).get(
+        "/query", params={"q": "stray xbox key"}
+    )
+    assert resp.status_code == 200
+    assert "Windows / Xbox One" in resp.text
+
+
 def test_query_source_failure_is_visible_not_fatal(factory: sessionmaker[Session]) -> None:
     hit = Hit(source="fake", product_name="Some monitor", url="https://example.com/p")
     offers = [
-        ParsedOffer(source="fake", retailer="Cheap Shop", url="https://example.com/a",
-                    price_minor=25000),
+        ParsedOffer(
+            source="fake", retailer="Cheap Shop", url="https://example.com/a", price_minor=25000
+        ),
     ]
     resp = _client(factory, [BrokenAdapter(), FakeAdapter([hit], offers)]).get(
         "/query", params={"q": "monitor"}
@@ -147,9 +181,7 @@ def test_query_source_failure_is_visible_not_fatal(factory: sessionmaker[Session
 
 
 def test_intent_chips_parsed_deterministically(factory: sessionmaker[Session]) -> None:
-    resp = _client(factory, []).get(
-        "/query", params={"q": '27" 4k ips 165hz monitor under £300'}
-    )
+    resp = _client(factory, []).get("/query", params={"q": '27" 4k ips 165hz monitor under £300'})
     assert "27.0″" in resp.text
     assert "4K" in resp.text
     assert "IPS" in resp.text

@@ -33,7 +33,10 @@
   <thead><tr><th>Product</th><th>Retailer</th><th>Price</th><th>Stock</th><th>Evidence</th></tr></thead>
   {% for r in outcome.results %}
   <tr>
-    <td>{{ r.product_name }} <small>({{ r.source }})</small></td>
+    <td>
+      {{ r.product_name }} <small>({{ r.source }})</small>
+      {% if r.platform %}<span class="chip" title="platforms stated by the source">{{ r.platform }}</span>{% endif %}
+    </td>
     <td>{{ r.retailer }}</td>
     <td class="price">
       {% if r.was_price_minor %}<span class="was">{{ r.was_price_minor|gbp }}</span>{% endif %}

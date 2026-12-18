@@ -25,6 +25,9 @@ SOURCE_REGISTRY: dict[str, SourceConfig] = {
     "serpapi": SourceConfig("serpapi", "api"),
     # Low volume per ADR 0006 mitigation 2.
     "hukd": SourceConfig("hukd", "html", daily_call_budget=50),
+    # Game keys: catalog scan costs ~70 sitemap fetches per refresh; query-time
+    # fetches are per product page. Budget sized for weekly-ish scans + queries.
+    "eneba": SourceConfig("eneba", "html", daily_call_budget=150),
 }
 
 
@@ -40,6 +43,9 @@ class Settings(BaseSettings):
     # HUKD kill switch + recency window (ADR 0006 mitigation 5).
     hukd_enabled: bool = True
     hukd_recent_days: int = 7
+    # Eneba game keys: kill switch + region slug suffix (sitemap products end in it).
+    eneba_enabled: bool = True
+    eneba_region: str = "united-kingdom"
     # Optional LLM query augmentation (ADR 0004): off by default; deterministic
     # parsing always runs first and the LLM never sets prices or verdicts.
     llm_intent_enabled: bool = False
