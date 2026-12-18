@@ -54,6 +54,14 @@ class Settings(BaseSettings):
     # of the always-on deterministic token gate. Degrades to gate-only when the
     # endpoint or model is unavailable — selection only, never prices/verdicts.
     llm_rerank_enabled: bool = True
+    # Response cache (issue #10): parsed search hits / offers keyed by (source,
+    # method, args). Fresh entries skip network+render; when a source call then
+    # fails, an entry expired within the stale grace is served instead of
+    # degrading the run.
+    cache_enabled: bool = True
+    search_cache_ttl_s: int = 900
+    offers_cache_ttl_s: int = 1800
+    cache_stale_grace_s: int = 86_400
 
     @property
     def db_path(self) -> Path:

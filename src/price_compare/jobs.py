@@ -50,11 +50,16 @@ def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
     from .sources.pricespy import PriceSpyAdapter
     from .sources.scan import ScanAdapter
 
-    return [
+    adapters: list[Adapter] = [
         PriceSpyAdapter(),
         CurrysAdapter(),
         ScanAdapter(),
     ]
+    if settings.cache_enabled:
+        from .sources.cache import CachedAdapter
+
+        return [CachedAdapter(a, settings) for a in adapters]
+    return adapters
 
 
 def refresh_watchlist(
