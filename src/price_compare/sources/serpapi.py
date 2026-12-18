@@ -14,7 +14,6 @@ import httpx
 
 from ..config import SOURCE_REGISTRY
 from .base import Hit, ParsedOffer
-from .budget import BudgetExceeded, CallBudget
 
 _API = "https://serpapi.com/search.json"
 
@@ -29,16 +28,13 @@ def _price_minor_from_text(text: str) -> int | None:
 class SerpApiAdapter:
     name = SOURCE_REGISTRY["serpapi"].name
 
-    def __init__(self, budget: CallBudget | None = None, api_key: str | None = None) -> None:
-        self.budget = budget
+    def __init__(self, api_key: str | None = None) -> None:
         self.api_key = api_key if api_key is not None else os.environ.get("PC_SERPAPI_KEY", "")
         self.client = httpx.Client(timeout=30)
 
     def _search(self, query: str) -> list[dict[str, Any]]:
         if not self.api_key:
             raise RuntimeError("PC_SERPAPI_KEY not set — ask the owner for a SerpAPI key")
-        if self.budget is not None and not self.budget.try_acquire():
-            raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
         resp = self.client.get(
             _API,
             params={"engine": "google_shopping", "q": query, "gl": "uk", "api_key": self.api_key},

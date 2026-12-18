@@ -87,7 +87,7 @@ def sync_hukd_deals(
 ) -> SyncReport:
     """Fetch recent deals, match against the active watchlist, store what passes.
 
-    Commits on completion (unit of work: evidence rows + call-budget counters).
+    Commits on completion (unit of work: evidence rows).
     """
     report = SyncReport()
     deals = adapter.recent_deals(limit)

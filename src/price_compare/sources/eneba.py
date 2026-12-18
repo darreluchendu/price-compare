@@ -7,7 +7,7 @@ query keywords against slugs, and fetch each match once. The product page embeds
 its SSR GraphQL state (``__APOLLO_STATE__``) with price in minor units, stock
 flag, platform labels and region — all parsed as fetched facts, never invented
 (ADR 0002). Guard stack mirrors HukdAdapter: robots fail-closed, host pinning,
-query-string ban, hard-disallowed prefixes, daily call budget, 429/503 backoff.
+query-string ban, hard-disallowed prefixes, 429/503 backoff.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ import httpx
 
 from ..config import SOURCE_REGISTRY
 from .base import Hit, ParsedOffer
-from .budget import BudgetExceeded, CallBudget
 
 log = logging.getLogger(__name__)
 
@@ -185,14 +184,13 @@ def _sitemap_locs(payload_text: str) -> list[str]:
 class EnebaAdapter:
     """Game-key adapter. No search endpoint (robots ban) — discovery walks the
     public product sitemaps, filters to the configured region, and keyword-matches
-    slugs; every match is one budgeted, robots-checked page fetch."""
+    slugs; every match is one robots-checked page fetch."""
 
     name = SOURCE_REGISTRY["eneba"].name
 
     def __init__(
         self,
         client: HttpClient | None = None,
-        budget: CallBudget | None = None,
         *,
         enabled: bool = True,
         region: str = _DEFAULT_REGION,
@@ -209,7 +207,6 @@ class EnebaAdapter:
                 headers={"User-Agent": _USER_AGENT}, timeout=30, follow_redirects=True
             ),
         )
-        self.budget = budget
         self._robots_fetched = False
         self._robots: RobotFileParser | None = None
         self._cache: dict[str, ProductFacts] = {}
@@ -254,8 +251,6 @@ class EnebaAdapter:
 
     def _get(self, url: str) -> ResponseLike:
         self._assert_allowed(url)
-        if self.budget is not None and not self.budget.try_acquire():
-            raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
         resp = self.client.get(url)
         if resp.status_code in (429, 503):
             raise EnebaBlocked(f"{self.name}: HTTP {resp.status_code} — back off and stop")
@@ -284,9 +279,9 @@ class EnebaAdapter:
         for _num, file_url in files:
             try:
                 page = self._get(file_url)
-            except (BudgetExceeded, EnebaBlocked):
-                # Source-level stop conditions: budget exhausted or the site asked
-                # us to back off. Never hammer the remaining chunks after these.
+            except EnebaBlocked:
+                # Source-level stop condition: the site asked us to back off.
+                # Never hammer the remaining chunks after this.
                 raise
             except httpx.HTTPStatusError as exc:
                 if exc.response is not None and exc.response.status_code == 404:

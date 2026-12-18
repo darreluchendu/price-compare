@@ -16,7 +16,6 @@ from dataclasses import dataclass
 
 from .relevance import content_tokens, tokens_overlap
 from .sources.base import Adapter, Hit, ParsedOffer
-from .sources.budget import BudgetExceeded
 
 
 @dataclass(frozen=True)
@@ -116,8 +115,8 @@ def run_query(
 ) -> QueryOutcome:
     """Search every adapter, keep offers within the stated cap, rank cheap-and-in-stock first.
 
-    Adapters fan out one-per-thread (they are I/O bound; CallBudget serialises the
-    shared request Session). Workers merge in adapter order, so output stays
+    Adapters fan out one-per-thread (they are I/O bound; browser renders are
+    serialised by the dedicated renderer worker). Workers merge in adapter order, so output stays
     deterministic regardless of completion order, and one slow source can no longer
     stall the rest. A worker stops parsing further hits once ``adapter_budget_s``
     expires and reports the source as incomplete.
@@ -139,8 +138,6 @@ def run_query(
                 for h in found
                 if not query_tokens or tokens_overlap(intent.query_text, h.product_name)
             ]
-        except BudgetExceeded as exc:
-            return [], str(exc)
         except Exception as exc:  # scraping is untrusted input; degrade per source
             return [], f"unavailable: {type(exc).__name__}: {exc}"
 
@@ -154,9 +151,6 @@ def run_query(
             try:
                 for offer in adapter.offers_for(hit):
                     parsed.append((hit, offer))
-            except BudgetExceeded as exc:
-                error = str(exc)
-                break
             except Exception as exc:
                 error = error or f"hit failed: {type(exc).__name__}: {exc}"
                 continue

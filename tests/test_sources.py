@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Iterator
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -20,12 +19,10 @@ from price_compare.models import (
     Offer,
     PriceHistory,
     Product,
-    SourceCallLog,
     Variant,
 )
 from price_compare.sources import idealo, ocuk, pricespy, serpapi
 from price_compare.sources.base import Hit, ParsedOffer
-from price_compare.sources.budget import CallBudget
 from price_compare.sources.store import store_offers
 
 OCUK_PRODUCT_HTML = """<html><head>
@@ -137,13 +134,15 @@ def test_render_relaunches_and_retries_once_on_dead_connection(
     assert attempts == 2
 
 
-def test_concurrent_request_budgets_wait_instead_of_locking(tmp_path: Path) -> None:
+def test_concurrent_request_writers_wait_instead_of_locking(tmp_path: Path) -> None:
     """Two overlapping /query requests each hold their own Session.
 
     Live failure this replaces: the second writer died with SQLITE_BUSY
     (busy_timeout=0), rolled its transaction back, and the endpoint's
     commit() then raised PendingRollbackError. make_engine sets WAL +
     busy_timeout so concurrent writers queue instead of failing.
+    (Renamed from the CallBudget era — self-imposed budgets were removed,
+    issue #18; what this guards is WAL contention behaviour.)
     """
     engine = make_engine(Settings(data_dir=tmp_path))
     Base.metadata.create_all(engine)
@@ -152,11 +151,9 @@ def test_concurrent_request_budgets_wait_instead_of_locking(tmp_path: Path) -> N
     def hammer(source: str, commits: int = 15) -> None:
         try:
             with sessionmaker(bind=engine, expire_on_commit=True)() as session:
-                budget = CallBudget(session, source, None)
                 for i in range(commits):
-                    assert budget.try_acquire(), source
+                    session.add(Product(category="probe", name=f"{source}-{i}"))
                     session.commit()
-                    assert budget.used() == i + 1
         except BaseException as exc:  # noqa: BLE001 — asserted below
             errors.append(exc)
 
@@ -167,7 +164,7 @@ def test_concurrent_request_budgets_wait_instead_of_locking(tmp_path: Path) -> N
         t.join()
     assert not errors
     with sessionmaker(bind=engine)() as session:
-        total = session.scalar(select(func.sum(SourceCallLog.count)))
+        total = session.scalar(select(func.count()).select_from(Product))
     assert total == 4 * 15
 
 
@@ -279,22 +276,6 @@ def session() -> Iterator[Session]:
     Base.metadata.create_all(engine)
     with Session(engine) as s:
         yield s
-
-
-def test_budget_counts_and_caps(session: Session) -> None:
-    budget = CallBudget(session, "idealo", 2)
-    today = date(2026, 12, 17)
-    assert budget.try_acquire(today)
-    assert budget.try_acquire(today)
-    assert not budget.try_acquire(today)
-    assert budget.used(today) == 2
-    assert budget.try_acquire(date(2026, 12, 18))  # new day resets
-    session.commit()
-
-
-def test_budget_zero_limit_blocks(session: Session) -> None:
-    budget = CallBudget(session, "idealo", 0)
-    assert not budget.try_acquire(date(2026, 12, 17))
 
 
 def test_store_offers_writes_evidence_and_history(session: Session) -> None:

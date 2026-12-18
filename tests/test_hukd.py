@@ -22,7 +22,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from price_compare.models import Base
 from price_compare.sources.base import Hit
-from price_compare.sources.budget import BudgetExceeded, CallBudget
 from price_compare.sources.hukd import (
     _BASE,
     HukdAdapter,
@@ -177,13 +176,6 @@ def test_stale_lastmod_filtered_out() -> None:
     )
     adapter = HukdAdapter(client)
     assert adapter.recent_deals() == []
-
-
-def test_budget_exhausted_raises(session: Session) -> None:
-    budget = CallBudget(session, "hukd", limit=0)
-    adapter = HukdAdapter(_client(), budget=budget)
-    with pytest.raises(BudgetExceeded):
-        adapter.recent_deals()
 
 
 def test_offers_for_carries_facts_and_evidence() -> None:

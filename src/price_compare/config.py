@@ -12,22 +12,23 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class SourceConfig:
     name: str
     kind: str  # mcp | html | api
-    daily_call_budget: int | None = None
 
 
 # Registry per ADR 0003 (amended by ADR 0006 for HUKD). Amazon/Which? excluded; Keepa deferred.
 SOURCE_REGISTRY: dict[str, SourceConfig] = {
-    "idealo": SourceConfig("idealo", "mcp", daily_call_budget=500),
+    "idealo": SourceConfig("idealo", "mcp"),
     "pricespy": SourceConfig("pricespy", "html"),
     "ocuk": SourceConfig("ocuk", "html"),
     "currys": SourceConfig("currys", "html"),
     "scan": SourceConfig("scan", "html"),
     "serpapi": SourceConfig("serpapi", "api"),
-    # Low volume per ADR 0006 mitigation 2; raised to 100 on 2026-12-18 (user decision).
-    "hukd": SourceConfig("hukd", "html", daily_call_budget=100),
+    # ADR 0006 mitigations stay (robots fail-closed, own UA, no query params);
+    # the self-imposed daily call budgets were removed 2026-12-18 (issue #18) —
+    # no upstream API enforces one and they caused spurious degradation banners.
+    "hukd": SourceConfig("hukd", "html"),
     # Game keys: catalog scan costs ~70 sitemap fetches per refresh; query-time
-    # fetches are per product page. Budget sized for weekly-ish scans + queries.
-    "eneba": SourceConfig("eneba", "html", daily_call_budget=150),
+    # fetches are per product page.
+    "eneba": SourceConfig("eneba", "html"),
 }
 
 
@@ -36,7 +37,6 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     discord_webhook_url: str | None = None
-    idealo_daily_call_budget: int = 500
     poll_interval_minutes: int = 60
     # Own UA per ADR 0006 mitigation 2 — never impersonate a blocked bot UA.
     user_agent: str = "price-compare/0.1 (personal deal tracker)"

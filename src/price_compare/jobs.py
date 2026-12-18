@@ -25,13 +25,12 @@ from .alerts import (
     expire_stale,
 )
 from .category_config import CategoryConfig, ConfigError, load_category_config
-from .config import SOURCE_REGISTRY, Settings
+from .config import Settings
 from .db import make_engine, make_session_factory
 from .digest import build_digest, render_digest
 from .hukd_sync import SyncReport, sync_hukd_deals
 from .models import Product, Variant, WatchlistItem
 from .sources.base import Adapter
-from .sources.budget import BudgetExceeded, CallBudget
 from .sources.hukd import HukdAdapter
 from .sources.store import store_offers
 
@@ -46,18 +45,15 @@ class RefreshReport:
 
 
 def _live_adapters(settings: Settings, session: Session) -> list[Adapter]:
-    """Refresh-set adapters with per-source budgets; HUKD has its own sync job."""
+    """Refresh-set adapters; HUKD has its own sync job."""
     from .sources.currys import CurrysAdapter
     from .sources.pricespy import PriceSpyAdapter
     from .sources.scan import ScanAdapter
 
-    def budget_for(name: str) -> CallBudget:
-        return CallBudget(session, name, SOURCE_REGISTRY[name].daily_call_budget)
-
     return [
-        PriceSpyAdapter(budget=budget_for("pricespy")),
-        CurrysAdapter(budget=budget_for("currys")),
-        ScanAdapter(budget=budget_for("scan")),
+        PriceSpyAdapter(),
+        CurrysAdapter(),
+        ScanAdapter(),
     ]
 
 
@@ -83,9 +79,6 @@ def refresh_watchlist(
             for adapter in live:
                 try:
                     hits = adapter.search(product.name)[:max_hits_per_source]
-                except BudgetExceeded as exc:
-                    report.errors.setdefault(adapter.name, str(exc))
-                    continue
                 except Exception as exc:  # untrusted scraping; degrade per source
                     report.errors.setdefault(
                         adapter.name, f"search failed: {type(exc).__name__}: {exc}"
@@ -94,9 +87,6 @@ def refresh_watchlist(
                 for hit in hits:
                     try:
                         parsed = adapter.offers_for(hit)
-                    except BudgetExceeded as exc:
-                        report.errors.setdefault(adapter.name, str(exc))
-                        break
                     except Exception:
                         continue  # one bad product page must not kill the run
                     report.offers_stored += len(store_offers(session, variant, parsed))
@@ -108,7 +98,6 @@ def sync_hukd(session_factory: sessionmaker[Session], settings: Settings) -> Syn
     """Dedicated HUKD job — kill switch and recency window from settings."""
     with session_factory() as session:
         adapter = HukdAdapter(
-            budget=CallBudget(session, "hukd", SOURCE_REGISTRY["hukd"].daily_call_budget),
             enabled=settings.hukd_enabled,
             recent_days=settings.hukd_recent_days,
         )

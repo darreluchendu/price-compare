@@ -32,7 +32,6 @@ import httpx
 
 from ..config import SOURCE_REGISTRY
 from .base import Hit, ParsedOffer
-from .budget import BudgetExceeded, CallBudget
 
 MCP_URL = "https://mcp.idealo.com/mcp"
 PROTOCOL_VERSION = "2025-06-18"
@@ -321,8 +320,7 @@ class IdealoAdapter:
     name = SOURCE_REGISTRY["idealo"].name
     COUNTRY = "GB"
 
-    def __init__(self, budget: CallBudget | None = None, token_path: Path = TOKEN_PATH) -> None:
-        self.budget = budget
+    def __init__(self, token_path: Path = TOKEN_PATH) -> None:
         self._tokens = load_tokens(token_path)
         self.mcp = McpClient(token_provider=self._ensure_token)
         self._initialised = False
@@ -335,8 +333,6 @@ class IdealoAdapter:
         return self._tokens.access_token
 
     def _call(self, tool: str, arguments: dict[str, Any]) -> Any:
-        if self.budget is not None and not self.budget.try_acquire():
-            raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
         if not self._initialised:
             self.mcp.initialize()
             self._initialised = True

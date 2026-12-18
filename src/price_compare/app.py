@@ -20,12 +20,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import __version__
-from .config import SOURCE_REGISTRY, Settings
+from .config import Settings
 from .db import make_engine, make_session_factory
 from .digest import build_digest
 from .query import Intent, QueryOutcome, parse_intent, run_query
 from .sources.base import Adapter
-from .sources.budget import CallBudget
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -64,25 +63,21 @@ DbSession = Annotated[Session, Depends(_get_session)]
 
 
 def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
-    """Build the live source set with per-source daily budgets (kill switches respected)."""
+    """Build the live source set (kill switches respected)."""
     from .sources.currys import CurrysAdapter
     from .sources.eneba import EnebaAdapter
     from .sources.hukd import HukdAdapter
     from .sources.pricespy import PriceSpyAdapter
     from .sources.scan import ScanAdapter
 
-    def budget_for(name: str) -> CallBudget:
-        return CallBudget(session, name, SOURCE_REGISTRY[name].daily_call_budget)
-
     adapters: list[Adapter] = [
-        PriceSpyAdapter(budget=budget_for("pricespy")),
-        CurrysAdapter(budget=budget_for("currys")),
-        ScanAdapter(budget=budget_for("scan")),
+        PriceSpyAdapter(),
+        CurrysAdapter(),
+        ScanAdapter(),
     ]
     if settings.hukd_enabled:
         adapters.append(
             HukdAdapter(
-                budget=budget_for("hukd"),
                 enabled=settings.hukd_enabled,
                 recent_days=settings.hukd_recent_days,
             )
@@ -90,7 +85,6 @@ def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
     if settings.eneba_enabled:
         adapters.append(
             EnebaAdapter(
-                budget=budget_for("eneba"),
                 enabled=settings.eneba_enabled,
                 region=settings.eneba_region,
             )
@@ -205,8 +199,8 @@ def create_app(
                 else default_adapters(settings, db)
             )
             outcome = run_query(adapters_to_use, intent, reranker=relevance_reranker())
-            # Persist CallBudget counters (and any stored rows) — a request session
-            # that never commits would silently defeat the daily source budgets.
+            # Persist stored offers/history — a request session that never
+            # commits would silently discard every stored row.
             db.commit()
         return templates.TemplateResponse(
             request, "query.html", common(q=q, intent=intent, outcome=outcome)

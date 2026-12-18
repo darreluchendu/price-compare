@@ -17,7 +17,6 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..config import SOURCE_REGISTRY
 from .base import Hit, ParsedOffer
-from .budget import BudgetExceeded, CallBudget
 
 _BASE = "https://pricespy.co.uk"
 
@@ -83,19 +82,14 @@ def extract_shop_names(html: str) -> dict[int, str]:
 class PriceSpyAdapter:
     name = SOURCE_REGISTRY["pricespy"].name
 
-    def __init__(
-        self, client: httpx.Client | None = None, budget: CallBudget | None = None
-    ) -> None:
+    def __init__(self, client: httpx.Client | None = None) -> None:
         self.client = client or httpx.Client(
             headers={"User-Agent": "price-compare/0.1 (personal deal tracker)"},
             timeout=30,
             follow_redirects=True,
         )
-        self.budget = budget
 
     def _get(self, url: str) -> str:
-        if self.budget is not None and not self.budget.try_acquire():
-            raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
         resp = self.client.get(url)
         resp.raise_for_status()
         return resp.text

@@ -12,7 +12,6 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from price_compare.models import Base
-from price_compare.sources.budget import BudgetExceeded, CallBudget
 from price_compare.sources.eneba import (
     _BASE,
     EnebaAdapter,
@@ -192,30 +191,6 @@ def test_404_product_page_tolerated_in_search() -> None:
     assert adapter.search("stray xbox") == []
 
 
-def test_budget_exhaustion_raises(session: Session) -> None:
-    # robots.txt is unbudgeted (like HUKD); index + first products file = 2 calls,
-    # so the third fetch (products2 or a product page) exhausts the budget.
-    client = _client(products=UK_CATALOG)
-    adapter = EnebaAdapter(client, CallBudget(session, "eneba", 2))
-    with pytest.raises(BudgetExceeded):
-        adapter.search("stray xbox")
-
-
-def test_catalog_stops_scanning_on_budget_exhaustion(session: Session) -> None:
-    # Budget dies on the second products file: the scan must stop at once.
-    # Swallowing per-chunk (old behaviour) hammered ~70 remaining files with
-    # tracebacks and returned a silently truncated catalog as if complete.
-    client = _client(
-        products={
-            1: ["https://www.eneba.com/xbox-stray-pc-xbox-live-key-united-kingdom"],
-            2: ["https://www.eneba.com/xbox-halo-infinite-xbox-live-key-united-kingdom"],
-        }
-    )
-    adapter = EnebaAdapter(client, CallBudget(session, "eneba", 2))
-    with pytest.raises(BudgetExceeded):
-        adapter.catalog()
-
-
 def test_short_tokens_survive_query_filtering(
     monkeypatch: pytest.MonkeyPatch, session: Session
 ) -> None:
@@ -224,7 +199,7 @@ def test_short_tokens_survive_query_filtering(
     fc_url = "https://www.eneba.com/ea-sports-fc-27-ultimate-edition-xbox-live-key-united-kingdom"
     other_url = "https://www.eneba.com/xbox-stray-pc-xbox-live-key-united-kingdom"
     client = _client(products={1: [fc_url], 2: [other_url]})
-    adapter = EnebaAdapter(client, CallBudget(session, "eneba", 10))
+    adapter = EnebaAdapter(client)
 
     def stub_fetch(url: str) -> ProductFacts:
         return ProductFacts(

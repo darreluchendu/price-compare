@@ -7,7 +7,7 @@ Verified live data path (2026-12-18):
 - thread pages embed ``window.__INITIAL_STATE__`` JSON whose ``threadDetail`` carries the
   deal facts (title, price in GBP pounds, merchant, temperature, isExpired).
 
-Mitigations enforced here (ADR 0006): own UA, daily call budget, robots-allowed paths
+Mitigations enforced here (ADR 0006): own UA, robots-allowed paths
 only — never ``/search``, ``/wl/*``, ``/visit/`` or parameterised URLs — 429/503 raises
 :class:`HukdBlocked` so the caller backs off, and a kill switch (``enabled=False``)
 disables every fetch. Facts only: links, prices, merchant and temperature; comment and
@@ -29,7 +29,6 @@ import httpx
 
 from ..config import SOURCE_REGISTRY
 from .base import Hit, ParsedOffer
-from .budget import BudgetExceeded, CallBudget
 
 _BASE = "https://www.hotukdeals.com"
 _BASE_HOST = urlparse(_BASE).netloc
@@ -178,7 +177,6 @@ class HukdAdapter:
     def __init__(
         self,
         client: HttpClient | None = None,
-        budget: CallBudget | None = None,
         *,
         enabled: bool = True,
         recent_days: int = 7,
@@ -195,7 +193,6 @@ class HukdAdapter:
                 headers={"User-Agent": _USER_AGENT}, timeout=30, follow_redirects=True
             ),
         )
-        self.budget = budget
         self._robots_fetched = False
         self._robots: RobotFileParser | None = None
         self._cache: dict[str, DealFacts] = {}
@@ -240,8 +237,6 @@ class HukdAdapter:
 
     def _get(self, url: str) -> ResponseLike:
         self._assert_allowed(url)
-        if self.budget is not None and not self.budget.try_acquire():
-            raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
         resp = self.client.get(url)
         if resp.status_code in (429, 503):
             raise HukdBlocked(

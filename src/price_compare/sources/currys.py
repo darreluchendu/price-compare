@@ -12,7 +12,6 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from ..config import SOURCE_REGISTRY
 from . import browser
 from .base import Hit, ParsedOffer
-from .budget import BudgetExceeded, CallBudget
 
 SEARCH_URL = "https://www.currys.co.uk/search?q={query}"
 _PRODUCT_HREF = re.compile(r"^/products/[a-z0-9-]+-\d+\.html$", re.I)
@@ -28,17 +27,12 @@ def _price_minor(price: str) -> int:
 class CurrysAdapter:
     name = SOURCE_REGISTRY["currys"].name
 
-    def __init__(self, budget: CallBudget | None = None) -> None:
-        self.budget = budget
-
     def _render(self, url: str) -> str:
         html = ""
         started = time.monotonic()
         for attempt in range(2):  # results/consent overlays render late; one retry
             if attempt and time.monotonic() - started > _RETRY_BUDGET_S:
                 break
-            if self.budget is not None and not self.budget.try_acquire():
-                raise BudgetExceeded(f"{self.name}: daily call budget exhausted")
             html = browser.render(url, wait_for='a[href*="/products/"]')
             if "/products/" in html:
                 break
