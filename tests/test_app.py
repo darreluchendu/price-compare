@@ -15,4 +15,4 @@ def test_health_page(tmp_path: Path) -> None:
     assert resp.status_code == 200
     assert "price-compare" in resp.text
     js = client.get("/health.json").json()
-    assert js == {"status": "ok", "version": "0.1.0"}
+    assert js == {"status": "ok", "version": "0.2.0"}
