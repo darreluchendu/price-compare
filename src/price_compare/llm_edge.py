@@ -7,6 +7,7 @@ on schema failure. Model choice comes from the caller (strata bench), never hard
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Sequence
 from typing import Literal
@@ -16,8 +17,18 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
 
 DEFAULT_BASE_URL = "http://127.0.0.1:9292/v1"
+
+# Deterministic pre-tagging so the reranker sees an explicit derivative signal
+# (small local models under-weight it in the raw title otherwise).
+_DERIVATIVE_RE = re.compile(
+    r"(fc points|fifa points|v-bucks|vbucks|robux|credits? pack|season pass|"
+    r"\bdlc\b|expansion pass|apps on google play|google play|app store|"
+    r"football coins|ultimate team bundle)",
+    re.I,
+)
 
 
 class RelevanceBatch(BaseModel):
@@ -55,12 +66,25 @@ EXPLAINER_INSTRUCTIONS = (
 )
 
 RERANK_INSTRUCTIONS = (
-    "You filter search results for a price-comparison tool.\n"
+    "You filter and rank search results for a price-comparison tool.\n"
     "Given the user's query and numbered candidate products, return ONLY the indices of\n"
     "candidates that could plausibly BE the product the query names — same product type\n"
     "or model family. Synonyms, abbreviations and common misspellings count as matches.\n"
     "Be strict: when in doubt, EXCLUDE. A generic product of the same broad category\n"
     "(e.g. any serum for a brand-name query) is NOT relevant.\n"
+    "Rank the complete/base product first. Derivative listings — in-game currency or\n"
+    "point packs, DLC, season passes, free apps, merchandise, accessories — rank last,\n"
+    "and EXCLUDE them entirely when the query does not mention them.\n"
+    "A free (£0) app-store listing is not a purchasable product: EXCLUDE it unless the\n"
+    "query asks for free software.\n"
+    "Candidates marked [derivative] are in-game currency packs, DLC, season passes,\n"
+    "free apps or merchandise: keep them only if the query mentions such an add-on,\n"
+    "and always rank them after the base product.\n"
+    'Example — query "fc 27", candidates:\n'
+    "0. EA FC 27 - 1050 FC Points Key [derivative]\n"
+    "1. EA SPORTS FC 27 (full game, Steam key)\n"
+    "2. FC 27 Soccer Mobile - Google Play [derivative]\n"
+    "The only correct answer is: 1\n"
     "Never add commentary, prices, or products that are not listed."
 )
 
@@ -74,7 +98,8 @@ def make_rerank_agent(
 ) -> Agent[None, RelevanceBatch]:
     """Query + candidate names → indices to keep. Strict, typed, one retry."""
     provider = OpenAIProvider(base_url=base_url, api_key=api_key)
-    model = OpenAIChatModel(model_name, provider=provider)
+    # Greedy decoding: ranking must be reproducible for the eval harness.
+    model = OpenAIChatModel(model_name, provider=provider, settings=ModelSettings(temperature=0.0))
     return Agent[None, RelevanceBatch](
         model,
         output_type=RelevanceBatch,
@@ -136,7 +161,10 @@ def rerank_relevant(
     if model is None or not names:
         return None
     agent = make_rerank_agent(model_name=model, base_url=base_url)
-    listing = "\n".join(f"{i}. {name}" for i, name in enumerate(names))
+    listing = "\n".join(
+        f"{i}. {name}" + (" [derivative]" if _DERIVATIVE_RE.search(name) else "")
+        for i, name in enumerate(names)
+    )
     try:
         result = agent.run_sync(f"Query: {query}\nCandidates:\n{listing}")
     except Exception:  # endpoint/schema/deadline failure: fall back to gate-only

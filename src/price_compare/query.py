@@ -187,8 +187,13 @@ def run_query(
     # reranker returns indices to keep, best match first; None = endpoint
     # unavailable → merge order stands. Final sort keeps relevance primary
     # (user decision), then in-stock, then price — stable within each class.
+    # A £0 listing on a price-comparison site is app-store or placeholder noise;
+    # drop it unless the query itself asks for free software.
+    wants_free = "free" in content_tokens(intent.query_text)
     within: list[tuple[int, QueryResult]] = [
-        (i, r) for i, r in enumerate(results) if _within_budget(intent, r)
+        (i, r)
+        for i, r in enumerate(results)
+        if _within_budget(intent, r) and not (r.price_minor == 0 and not wants_free)
     ]
     rank: dict[int, int] = {}
     if reranker is not None and within:

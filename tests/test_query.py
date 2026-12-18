@@ -44,6 +44,37 @@ FITBIT = Hit(
 )
 
 
+class _ZeroPriceAdapter:
+    """One £0 app-store-style listing (issue #12 noise class)."""
+
+    name = "zero"
+
+    def search(self, query: str) -> list[Hit]:
+        return [Hit(source=self.name, product_name="Free App", url="https://example.com/app")]
+
+    def offers_for(self, hit: Hit) -> list[ParsedOffer]:
+        return [
+            ParsedOffer(
+                source=self.name,
+                retailer="Play",
+                url=hit.url,
+                price_minor=0,
+                currency="GBP",
+                in_stock=True,
+                evidence_url=hit.url,
+                payload_excerpt="free",
+            )
+        ]
+
+
+def test_zero_price_offer_dropped_unless_query_asks_free() -> None:
+    adapter = _ZeroPriceAdapter()
+    outcome = run_query([adapter], Intent(query_text="fc 27"))
+    assert outcome.results == []
+    outcome = run_query([adapter], Intent(query_text="free app"))
+    assert len(outcome.results) == 1
+
+
 def test_gate_filters_irrelevant_hits_before_offer_fetch() -> None:
     adapter = _FakeAdapter([SERUM, FITBIT])
     outcome = run_query([adapter], parse_intent("google fitbit air"))
