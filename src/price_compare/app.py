@@ -89,6 +89,10 @@ def default_adapters(settings: Settings, session: Session) -> list[Adapter]:
                 region=settings.eneba_region,
             )
         )
+    if settings.cache_enabled:
+        from .sources.cache import CachedAdapter
+
+        return [CachedAdapter(a, settings) for a in adapters]
     return adapters
 
 
