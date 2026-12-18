@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections.abc import Iterator
@@ -191,6 +192,30 @@ def test_pricespy_extract_offer_rows() -> None:
     rows = pricespy.extract_offer_rows(PRICESPY_FLIGHT)
     assert len(rows) == 1
     assert rows[0]["price"]["amount"] == 349.95
+
+
+def test_pricespy_extract_offer_rows_survives_quoted_names() -> None:
+    """A literal quote inside a product name must not drop the whole array.
+
+    The flight payload escapes every quote; a name containing a quote arrives
+    as ``\\\\\\"``. The old global replace degenerated that to ``\\\\"``, closing
+    the JSON string early and silently discarding every offer row (live: Dell
+    S2725QC monitors → 0 offers).
+    """
+    row = {
+        "index": 0,
+        "shopId": 7,
+        "clickoutUrl": "https://pricespy.co.uk/go-to-shop/7/x",
+        "price": {"amount": 199.0, "currency": "GBP"},
+        "name": 'Dell S2725QC | 27 " | IPS | UHD',
+        "condition": "New",
+    }
+    flight = '{"offerRows":' + json.dumps([row]) + "}"
+    escaped = flight.replace('"', '\\"')  # flight stringification layer
+    rows = pricespy.extract_offer_rows(escaped)
+    assert len(rows) == 1
+    assert rows[0]["name"] == 'Dell S2725QC | 27 " | IPS | UHD'
+    assert rows[0]["price"]["amount"] == 199.0
 
 
 def test_pricespy_extract_shop_names() -> None:

@@ -53,9 +53,32 @@ def _balanced_array(text: str, start: int) -> str | None:
     return None
 
 
+def _unflight(text: str) -> str:
+    """Undo the flight payload's quote escaping in one left-to-right pass.
+
+    ``text.replace('\\\\"', '"')`` is NOT equivalent: on a literal quote inside
+    a product name (escaped as ``\\\\\\\"`` in the raw payload) the global replace
+    leaves ``\\\\"``, which terminates the JSON string early and silently drops
+    the whole offerRows array (Dell S2725QC monitors → 0 offers). A single pass
+    maps ``\\\\\\\\``→``\\\\`` and ``\\\\"``→``"`` so inner JSON escapes survive.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\" and i + 1 < n and text[i + 1] in ("\\", '"'):
+            out.append(text[i + 1])
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def extract_offer_rows(html: str) -> list[dict[str, Any]]:
     """Pull every offerRows array out of the flight payload (unescape first)."""
-    text = html.replace('\\"', '"')
+    text = _unflight(html)
     rows: list[dict[str, Any]] = []
     for m in re.finditer(r'"offerRows":\[', text):
         chunk = _balanced_array(text, m.end() - 1)
@@ -72,7 +95,7 @@ def extract_offer_rows(html: str) -> list[dict[str, Any]]:
 
 def extract_shop_names(html: str) -> dict[int, str]:
     """shopId -> shopName pairs seen in price-history items."""
-    text = html.replace('\\"', '"')
+    text = _unflight(html)
     names: dict[int, str] = {}
     for m in re.finditer(r'"shopId":(\d+),"shopOfferId":"[^"]*","shopName":"([^"]+)"', text):
         names[int(m.group(1))] = m.group(2)
