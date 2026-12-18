@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "note": "Curated golden cases for the relevance eval (issue #9). must_include tokens must ALL appear (case-insensitive) in at least one result's product_name+retailer. must_exclude tokens are leaks if ANY result contains them. Advisory: expanded queries are scored but never gate.",
+  "cases": [
+    {
+      "id": "fc27-base",
+      "query": "fc 27",
+      "category": "game-keys-pc",
+      "must_include": ["fc 27"],
+      "must_exclude": ["points", "v-bucks", "robux", "mobile", "google play", "app store"],
+      "min_results": 1,
+      "max_results": 25
+    },
+    {
+      "id": "fc27-xbox-key",
+      "query": "ea fc 27 xbox key",
+      "category": "game-keys-console",
+      "must_include": ["fc 27", "xbox"],
+      "must_exclude": ["points", "fc coins"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "fc27-ps5-key",
+      "query": "ea fc 27 ps5",
+      "category": "game-keys-console",
+      "must_include": ["fc 27"],
+      "must_exclude": ["points", "xbox"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "halo-xbox",
+      "query": "halo infinite key",
+      "category": "game-keys-console",
+      "must_include": ["halo"],
+      "must_exclude": ["points"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "monitor-27-4k",
+      "query": "27 inch 4k monitor",
+      "category": "monitors",
+      "must_include": ["27"],
+      "must_exclude": [],
+      "min_results": 1,
+      "max_results": 25
+    },
+    {
+      "id": "monitor-oled-34",
+      "query": "34 inch oled monitor",
+      "category": "monitors",
+      "must_include": ["oled"],
+      "must_exclude": [],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "monitor-cap-250",
+      "query": "27 inch monitor under £250",
+      "category": "monitors",
+      "must_include": ["27"],
+      "must_exclude": [],
+      "min_results": 1,
+      "max_results": 25,
+      "price_cap_minor": 25000
+    },
+    {
+      "id": "fitbit-watch",
+      "query": "fitbit watch",
+      "category": "wearables",
+      "must_include": ["fitbit"],
+      "must_exclude": ["serum", "monitor"],
+      "min_results": 1,
+      "max_results": 25
+    },
+    {
+      "id": "samsung-tv-55",
+      "query": "samsung 55 inch tv",
+      "category": "tv-audio",
+      "must_include": ["samsung", "55"],
+      "must_exclude": [],
+      "min_results": 1,
+      "max_results": 25
+    },
+    {
+      "id": "sony-headphones",
+      "query": "sony wh-1000xm5",
+      "category": "tv-audio",
+      "must_include": ["sony"],
+      "must_exclude": ["ear pads", "earpads", "case"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "rtx-5080",
+      "query": "rtx 5080 graphics card",
+      "category": "components",
+      "must_include": ["5080"],
+      "must_exclude": ["water block", "bracket"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "ryzen-9800x3d",
+      "query": "ryzen 7 9800x3d",
+      "category": "components",
+      "must_include": ["9800x3d"],
+      "must_exclude": [],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "nvme-2tb",
+      "query": "2tb nvme ssd",
+      "category": "components",
+      "must_include": ["2tb"],
+      "must_exclude": ["enclosure"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "macbook-air-m4",
+      "query": "macbook air m4",
+      "category": "laptops",
+      "must_include": ["macbook"],
+      "must_exclude": ["sleeve", "skin"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "ps5-console",
+      "query": "ps5 console",
+      "category": "consoles",
+      "must_include": ["console"],
+      "must_exclude": ["controller", "dualsense", "skin", "plate"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "xbox-series-x",
+      "query": "xbox series x console",
+      "category": "consoles",
+      "must_include": ["xbox"],
+      "must_exclude": ["game pass", "subscription", "controller", "fc 27", "points"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "air-fryer-deal",
+      "query": "air fryer",
+      "category": "deals",
+      "must_include": ["air fryer"],
+      "must_exclude": [],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "nonsense-robustness",
+      "query": "xylophone bluetooth 9000 quantum",
+      "category": "robustness",
+      "note": "robustness not precision: must not crash or invent data; the LLM reranker is what filters token-overlap junk",
+      "must_include": [],
+      "must_exclude": ["serum", "fitbit"],
+      "min_results": 0,
+      "max_results": 25
+    },
+    {
+      "id": "stopword-robustness",
+      "query": "the best thing",
+      "category": "robustness",
+      "must_include": [],
+      "must_exclude": [],
+      "min_results": 0,
+      "max_results": 25
+    }
+  ]
+}
