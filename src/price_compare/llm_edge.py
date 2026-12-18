@@ -7,14 +7,23 @@ on schema failure. Model choice comes from the caller (strata bench), never hard
 
 from __future__ import annotations
 
+import time
+from collections.abc import Sequence
 from typing import Literal
 
+import httpx
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 DEFAULT_BASE_URL = "http://127.0.0.1:9292/v1"
+
+
+class RelevanceBatch(BaseModel):
+    """Indices of candidates that could plausibly BE the queried product."""
+
+    relevant: list[int] = Field(default_factory=list)
 
 
 class SearchFilters(BaseModel):
@@ -44,6 +53,101 @@ EXPLAINER_INSTRUCTIONS = (
     "Never state prices, discounts, or availability that are not in the evidence.\n"
     "If the evidence is insufficient, say so. Be concise."
 )
+
+RERANK_INSTRUCTIONS = (
+    "You filter search results for a price-comparison tool.\n"
+    "Given the user's query and numbered candidate products, return ONLY the indices of\n"
+    "candidates that could plausibly BE the product the query names — same product type\n"
+    "or model family. Synonyms, abbreviations and common misspellings count as matches.\n"
+    "Be strict: when in doubt, EXCLUDE. A generic product of the same broad category\n"
+    "(e.g. any serum for a brand-name query) is NOT relevant.\n"
+    "Never add commentary, prices, or products that are not listed."
+)
+
+
+def make_rerank_agent(
+    *,
+    model_name: str,
+    base_url: str = DEFAULT_BASE_URL,
+    api_key: str = "not-needed",
+    retries: int = 1,
+) -> Agent[None, RelevanceBatch]:
+    """Query + candidate names → indices to keep. Strict, typed, one retry."""
+    provider = OpenAIProvider(base_url=base_url, api_key=api_key)
+    model = OpenAIChatModel(model_name, provider=provider)
+    return Agent[None, RelevanceBatch](
+        model,
+        output_type=RelevanceBatch,
+        instructions=RERANK_INSTRUCTIONS,
+        retries=retries,
+    )
+
+
+_RESOLVED_MODEL: tuple[float, str] | None = None
+
+
+def resolve_model(
+    configured: str | None,
+    *,
+    base_url: str = DEFAULT_BASE_URL,
+    ttl_s: float = 300.0,
+) -> str | None:
+    """Configured name wins; else the endpoint's current model id (cached).
+
+    Model keys drift under llama-swap (never hardcode them) — asking the
+    endpoint is the only stable source. Failure returns None so rerank
+    degrades instead of crashing the request.
+    """
+    if configured:
+        return configured
+    global _RESOLVED_MODEL
+    now = time.monotonic()
+    if _RESOLVED_MODEL is not None and now - _RESOLVED_MODEL[0] < ttl_s:
+        return _RESOLVED_MODEL[1]
+    name: str | None = None
+    try:
+        resp = httpx.get(f"{base_url}/models", timeout=2.0)
+        resp.raise_for_status()
+        models = resp.json().get("data") or []
+        if models:
+            name = str(models[0].get("id"))
+    except Exception:  # endpoint down/unreachable: degrade, never raise into the request
+        name = None
+    if name is not None:
+        _RESOLVED_MODEL = (now, name)
+    return name
+
+
+def rerank_relevant(
+    query: str,
+    names: Sequence[str],
+    *,
+    model_name: str | None = None,
+    base_url: str = DEFAULT_BASE_URL,
+) -> list[int] | None:
+    """Strict LLM relevance filter: indices to keep, best match first.
+
+    None means "the LLM could not run" — callers keep the deterministic
+    token-gated results as-is instead of showing nothing (ADR 0004:
+    augmentation, never a hard dependency). Never invents products: only
+    indices into ``names`` survive.
+    """
+    model = resolve_model(model_name, base_url=base_url)
+    if model is None or not names:
+        return None
+    agent = make_rerank_agent(model_name=model, base_url=base_url)
+    listing = "\n".join(f"{i}. {name}" for i, name in enumerate(names))
+    try:
+        result = agent.run_sync(f"Query: {query}\nCandidates:\n{listing}")
+    except Exception:  # endpoint/schema/deadline failure: fall back to gate-only
+        return None
+    seen: set[int] = set()
+    ordered: list[int] = []
+    for idx in result.output.relevant:
+        if 0 <= idx < len(names) and idx not in seen:
+            seen.add(idx)
+            ordered.append(idx)
+    return ordered
 
 
 def make_intent_agent(

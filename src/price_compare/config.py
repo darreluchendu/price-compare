@@ -23,8 +23,8 @@ SOURCE_REGISTRY: dict[str, SourceConfig] = {
     "currys": SourceConfig("currys", "html"),
     "scan": SourceConfig("scan", "html"),
     "serpapi": SourceConfig("serpapi", "api"),
-    # Low volume per ADR 0006 mitigation 2.
-    "hukd": SourceConfig("hukd", "html", daily_call_budget=50),
+    # Low volume per ADR 0006 mitigation 2; raised to 100 on 2026-12-18 (user decision).
+    "hukd": SourceConfig("hukd", "html", daily_call_budget=100),
     # Game keys: catalog scan costs ~70 sitemap fetches per refresh; query-time
     # fetches are per product page. Budget sized for weekly-ish scans + queries.
     "eneba": SourceConfig("eneba", "html", daily_call_budget=150),
@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # parsing always runs first and the LLM never sets prices or verdicts.
     llm_intent_enabled: bool = False
     llm_model: str | None = None
+    # Relevance rerank (issue #5): strict LLM filter over merged results, on top
+    # of the always-on deterministic token gate. Degrades to gate-only when the
+    # endpoint or model is unavailable — selection only, never prices/verdicts.
+    llm_rerank_enabled: bool = True
 
     @property
     def db_path(self) -> Path:

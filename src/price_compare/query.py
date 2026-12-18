@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+from .relevance import content_tokens, tokens_overlap
 from .sources.base import Adapter, Hit, ParsedOffer
 from .sources.budget import BudgetExceeded
 
@@ -109,8 +110,9 @@ def run_query(
     intent: Intent,
     *,
     per_source: int = 5,
-    max_results: int = 20,
+    max_results: int = 50,
     adapter_budget_s: float = 60.0,
+    reranker: Callable[[str, Sequence[str]], Sequence[int] | None] | None = None,
 ) -> QueryOutcome:
     """Search every adapter, keep offers within the stated cap, rank cheap-and-in-stock first.
 
@@ -126,7 +128,17 @@ def run_query(
 
     def work(adapter: Adapter) -> tuple[list[tuple[Hit, ParsedOffer]], str | None]:
         try:
-            hits = adapter.search(intent.query_text)[:per_source]
+            found = adapter.search(intent.query_text)[:per_source]
+            # Deterministic relevance gate (issue #5): never spend offer-fetch
+            # budget on products that share no content word with the query —
+            # pricespy's category dumps used to return whole listings as hits.
+            # An all-stopword query has no tokens: gate is then a no-op.
+            query_tokens = content_tokens(intent.query_text)
+            hits = [
+                h
+                for h in found
+                if not query_tokens or tokens_overlap(intent.query_text, h.product_name)
+            ]
         except BudgetExceeded as exc:
             return [], str(exc)
         except Exception as exc:  # scraping is untrusted input; degrade per source

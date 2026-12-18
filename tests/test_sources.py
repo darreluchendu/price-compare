@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from price_compare.models import Base, Evidence, Offer, PriceHistory, Product, Variant
 from price_compare.sources import idealo, ocuk, pricespy, serpapi
@@ -33,6 +35,91 @@ PRICESPY_FLIGHT = (
 
 def _hit(source: str = "test", url: str = "https://example.com/p") -> Hit:
     return Hit(source=source, product_name="Test product", url=url)
+
+
+# ------------------------------------------------------------- concurrency
+
+
+def test_render_serializes_concurrent_callers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sync Playwright is not thread-safe (issue #6): exactly one render at a time.
+
+    run_query fans adapters out one-per-thread; two threads driving one browser
+    connection concurrently corrupt the protocol ("TargetClosedError"). The fake
+    browser records peak in-render concurrency and must never see 2.
+    """
+    from price_compare.sources import browser as browser_mod
+
+    concurrency = 0
+    peak = 0
+    guard = threading.Lock()
+
+    class FakePage:
+        def goto(self, url: str, **kwargs: object) -> None:
+            nonlocal concurrency, peak
+            with guard:
+                concurrency += 1
+                peak = max(peak, concurrency)
+            time.sleep(0.05)
+            with guard:
+                concurrency -= 1
+
+        def wait_for_timeout(self, ms: int) -> None:
+            time.sleep(ms / 1000)
+
+        def content(self) -> str:
+            return "<html/>"
+
+        def close(self) -> None:
+            pass
+
+    class FakeBrowser:
+        def new_page(self, **kwargs: object) -> FakePage:
+            return FakePage()
+
+    monkeypatch.setattr(browser_mod, "get_browser", lambda: FakeBrowser())
+    threads = [
+        threading.Thread(target=browser_mod.render, args=("https://example.com/",))
+        for _ in range(4)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert peak == 1
+
+
+def test_concurrent_request_budgets_wait_instead_of_locking(tmp_path: Path) -> None:
+    """Two overlapping /query requests each hold their own Session.
+
+    Live failure this replaces: the second writer died with SQLITE_BUSY
+    (busy_timeout=0), rolled its transaction back, and the endpoint's
+    commit() then raised PendingRollbackError. make_engine sets WAL +
+    busy_timeout so concurrent writers queue instead of failing.
+    """
+    engine = make_engine(Settings(data_dir=tmp_path))
+    Base.metadata.create_all(engine)
+    errors: list[BaseException] = []
+
+    def hammer(source: str, commits: int = 15) -> None:
+        try:
+            with sessionmaker(bind=engine, expire_on_commit=True)() as session:
+                budget = CallBudget(session, source, None)
+                for i in range(commits):
+                    assert budget.try_acquire(), source
+                    session.commit()
+                    assert budget.used() == i + 1
+        except BaseException as exc:  # noqa: BLE001 — asserted below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=hammer, args=(f"src-{n}",)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    with sessionmaker(bind=engine)() as session:
+        total = session.scalar(select(func.sum(SourceCallLog.count)))
+    assert total == 4 * 15
 
 
 # --------------------------------------------------------------------- OcUK

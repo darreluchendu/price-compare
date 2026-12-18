@@ -284,6 +284,10 @@ class EnebaAdapter:
         for _num, file_url in files:
             try:
                 page = self._get(file_url)
+            except (BudgetExceeded, EnebaBlocked):
+                # Source-level stop conditions: budget exhausted or the site asked
+                # us to back off. Never hammer the remaining chunks after these.
+                raise
             except httpx.HTTPStatusError as exc:
                 if exc.response is not None and exc.response.status_code == 404:
                     continue  # chunk does not exist; keep scanning the rest
@@ -328,7 +332,9 @@ class EnebaAdapter:
         """Keyword filter over the region catalog; fetches at most ``max_offers`` pages."""
         if not self._enabled:
             raise EnebaDisabled("Eneba ingestion disabled by kill switch")
-        words = [w for w in re.split(r"\W+", query.lower()) if len(w) > 2]
+        # >=2 keeps short but meaningful tokens like "fc" (EA Sports FC 27);
+        # >2 degenerated that query to just "27" and matched any slug with it.
+        words = [w for w in re.split(r"\W+", query.lower()) if len(w) >= 2]
         if not words:
             return []
         matches: list[str] = []

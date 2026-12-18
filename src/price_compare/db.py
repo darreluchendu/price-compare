@@ -20,6 +20,11 @@ def make_engine(settings: Settings) -> Engine:
     def _set_sqlite_pragma(dbapi_connection: DBAPIConnection, connection_record: object) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
+        # Concurrent requests (run_query fans out; two /query calls can overlap)
+        # would otherwise fail fast with SQLITE_BUSY instead of waiting.
+        cursor.execute("PRAGMA busy_timeout=5000")
+        # WAL-recommended durability: fsync at checkpoints, not every commit.
+        cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 

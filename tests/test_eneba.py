@@ -18,6 +18,7 @@ from price_compare.sources.eneba import (
     EnebaAdapter,
     EnebaBlocked,
     EnebaDisabled,
+    ProductFacts,
 )
 
 STRAY_URL = UK_PRODUCT
