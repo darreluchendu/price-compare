@@ -126,6 +126,14 @@ def run_query(
     seen: set[tuple[str, str]] = set()
 
     def work(adapter: Adapter) -> tuple[list[tuple[Hit, ParsedOffer]], str | None]:
+        # One budget for search + every offers_for render on this thread: the
+        # renderer worker inherits it (set_request_deadline) so queued renders
+        # that outlive the source's slot are skipped instead of timing out
+        # healthy callers behind the backlog (issue: concurrent query timeouts).
+        deadline = time.monotonic() + adapter_budget_s
+        from .sources import browser as _renderer
+
+        _renderer.set_request_deadline(deadline)
         try:
             found = adapter.search(intent.query_text)
             # Deterministic relevance gate (issue #5): never spend offer-fetch
@@ -145,10 +153,10 @@ def run_query(
                 hits.sort(key=lambda h: -len(query_tokens & content_tokens(h.product_name)))
             hits = hits[:per_source]
         except Exception as exc:  # scraping is untrusted input; degrade per source
+            _renderer.set_request_deadline(None)
             return [], f"unavailable: {type(exc).__name__}: {exc}"
 
         parsed: list[tuple[Hit, ParsedOffer]] = []
-        deadline = time.monotonic() + adapter_budget_s
         error: str | None = None
         for hit in hits:
             if parsed and time.monotonic() >= deadline:
@@ -172,6 +180,7 @@ def run_query(
                 -current[1].price_minor,
             ):
                 best_per_product[key] = (hit, offer)
+        _renderer.set_request_deadline(None)  # every work() re-sets its own; clear for reuse
         return list(best_per_product.values()), error
 
     with ThreadPoolExecutor(max_workers=max(len(adapters), 1)) as pool:

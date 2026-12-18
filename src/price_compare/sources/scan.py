@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from typing import Any
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
@@ -20,6 +21,43 @@ _RETRY_BUDGET_S = 18.0
 
 def _price_minor(price: str) -> int:
     return int(round(float(re.sub(r"[^\d.]", "", str(price))) * 100))
+
+
+def _tile_price(anchor: Any) -> int | None:
+    """Price paired to a product anchor on the search results page.
+
+    Walks up from the anchor to the smallest container that carries price
+    markup and exactly one product link (the anchor itself), then takes the
+    first node whose whole text is a bare £amount. RRP-prefixed nodes and
+    £0.00 placeholders fail the strict match; returns None when no clean
+    price exists, in which case offers_for renders the product page.
+    """
+    container = anchor.parent
+    href = anchor.attributes.get("href") or ""
+    for _ in range(8):
+        if container is None:
+            return None
+        prices = container.css("[class*=price]")
+        product_links = container.css('a[href^="/products/"]')
+        single_product_card = (
+            len(product_links) == 1 and (product_links[0].attributes.get("href") or "") == href
+        )
+        if prices and single_product_card:
+            for pnode in prices:
+                text = re.sub(r"\s+", "", pnode.text())
+                match = re.fullmatch(r"£([\d,]+(?:\.\d+)?)", text)
+                if not match:
+                    continue  # RRP-prefixed / finance-copy nodes carry no bare price
+                try:
+                    amount = float(match.group(1).replace(",", ""))
+                except ValueError:
+                    continue
+                if amount <= 0:
+                    continue  # £0.00 = not yet priced placeholder
+                return int(round(amount * 100))
+            return None
+        container = container.parent
+    return None
 
 
 def _clean_title(text: str) -> str:
@@ -64,11 +102,37 @@ class ScanAdapter:
                 continue  # image-only anchor; the titled duplicate carries the name
             seen.add(href)
             hits.append(
-                Hit(source=self.name, product_name=title, url="https://www.scan.co.uk" + href)
+                Hit(
+                    source=self.name,
+                    product_name=title,
+                    url="https://www.scan.co.uk" + href,
+                    price_minor=_tile_price(node),
+                )
             )
         return hits
 
     def offers_for(self, hit: Hit) -> list[ParsedOffer]:
+        """Scan product pages carry no JSON-LD; parse the .product-prices DOM block.
+
+        Fast path: when the search card already carried a price, skip the
+        product-page render (one renderer worker saturates under concurrent
+        queries). Tradeoff: cards carry no stock state, so assume in-stock,
+        matching this adapter's own empty-availability default (refine via
+        stock badges, issue #17).
+        """
+        if hit.price_minor is not None:
+            return [
+                ParsedOffer(
+                    source=self.name,
+                    retailer="Scan",
+                    url=hit.url,
+                    price_minor=hit.price_minor,
+                    currency="GBP",
+                    in_stock=True,
+                    evidence_url=hit.url,
+                    payload_excerpt=f"price from search card ({hit.price_minor} minor units)",
+                )
+            ]
         """Scan product pages carry no JSON-LD; parse the .product-prices DOM block."""
         html = self._render(hit.url)
         tree = HTMLParser(html)

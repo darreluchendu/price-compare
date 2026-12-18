@@ -17,6 +17,18 @@ fast: launch is time-capped, a dead connection is re-launched and the render
 retried once inside the worker, and a render that cannot produce HTML in the
 budget raises promptly — run_query then degrades the source instead of stalling
 the request (the unbounded version hung /query for minutes on 2026-12-18).
+
+Under concurrent queries the queue is the bottleneck, not the page: three
+parallel /query runs dispatch ~30 renders onto this one worker, and a fixed
+per-call timeout that counts QUEUE WAIT as execution time makes healthy jobs
+time out behind the backlog (stress repro 2026-12-18: currys+scan "unavailable:
+TimeoutError"). Two bounds fix that without a second browser:
+- request deadline: run_query publishes its per-adapter budget via
+  set_request_deadline(); render() waits only the remaining time and the worker
+  SKIPS jobs whose deadline expired in queue instead of rendering dead pages,
+  so the backlog drains at the rate callers still care about;
+- queue cap: past RENDER_MAX_QUEUE pending renders a new dispatch fails fast
+  ("renderer busy") — honest degradation beats an unbounded backlog.
 """
 
 from __future__ import annotations
@@ -25,6 +37,7 @@ import atexit
 import contextlib
 import queue
 import threading
+import time
 from concurrent.futures import Future
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -42,6 +55,25 @@ SELECTOR_TIMEOUT_MS = 8_000
 # Hard ceiling for one dispatched render: navigation + selector waits + launch +
 # margin. A worker stuck past this cannot wedge /query forever (issue: hang fix).
 RENDER_TOTAL_TIMEOUT_S = (GOTO_TIMEOUT_MS + SELECTOR_TIMEOUT_MS) / 1000 + 10
+# Fail-fast bound on pending renders (queue wait is caller-visible latency).
+RENDER_MAX_QUEUE = 16
+
+_REQUEST_DEADLINE = threading.local()
+
+
+def set_request_deadline(deadline: float | None) -> None:
+    """Publish a monotonic absolute deadline for renders on THIS thread.
+
+    run_query calls it around each adapter worker so every render dispatched
+    from that thread inherits the source's remaining budget (issue: concurrent
+    query timeouts). None clears it — pool threads are reused across queries.
+    """
+    _REQUEST_DEADLINE.deadline = deadline
+
+
+def _request_deadline() -> float | None:
+    return getattr(_REQUEST_DEADLINE, "deadline", None)
+
 
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -88,6 +120,7 @@ class _RenderJob:
     settle_ms: int
     wait_for: str | None
     future: Future[str]
+    deadline: float | None = None
 
 
 _QUEUE: queue.Queue[_RenderJob | None] = queue.Queue()
@@ -137,6 +170,10 @@ def _worker_main() -> None:
             if job is None:  # shutdown sentinel
                 break
             try:
+                if job.deadline is not None and time.monotonic() >= job.deadline:
+                    # Caller already gave up — rendering it would burn worker
+                    # time the next live job needs. Skip and transport the error.
+                    raise TimeoutError("render deadline expired in queue; job skipped")
                 job.future.set_result(_render_once(job.url, job.settle_ms, job.wait_for))
             except BaseException as exc:  # transported to the waiting caller
                 job.future.set_exception(exc)
@@ -178,7 +215,31 @@ def render(url: str, settle_ms: int = 1_500, wait_for: str | None = None) -> str
     settled HTML is still returned. Navigation itself is hard-capped, so the whole
     call finishes in roughly GOTO_TIMEOUT_MS + SELECTOR_TIMEOUT_MS.
     """
+    request_deadline = _request_deadline()
+    if request_deadline is not None:
+        budget = request_deadline - time.monotonic()
+        if budget <= 0:
+            raise TimeoutError("render deadline exceeded before dispatch")
+    else:
+        budget = RENDER_TOTAL_TIMEOUT_S
+    if _QUEUE.qsize() >= RENDER_MAX_QUEUE:
+        raise RuntimeError("renderer busy: render queue saturated")
     _ensure_worker()
-    job = _RenderJob(url=url, settle_ms=settle_ms, wait_for=wait_for, future=Future())
+    job = _RenderJob(
+        url=url,
+        settle_ms=settle_ms,
+        wait_for=wait_for,
+        future=Future(),
+        deadline=request_deadline,
+    )
     _QUEUE.put(job)
-    return job.future.result(timeout=RENDER_TOTAL_TIMEOUT_S)
+    try:
+        return job.future.result(timeout=budget)
+    except TimeoutError as exc:
+        # A bare future-timeout has an empty message and surfaced as an
+        # opaque "unavailable: TimeoutError:" banner (2026-12-18 stress).
+        detail = str(exc) or "no HTML within budget"
+        raise TimeoutError(
+            f"render budget exhausted after {budget:.0f}s ({detail}) — "
+            f"source busy or page slow: {url}"
+        ) from None
