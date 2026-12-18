@@ -12,7 +12,17 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from price_compare.models import Base, Evidence, Offer, PriceHistory, Product, Variant
+from price_compare.config import Settings
+from price_compare.db import make_engine
+from price_compare.models import (
+    Base,
+    Evidence,
+    Offer,
+    PriceHistory,
+    Product,
+    SourceCallLog,
+    Variant,
+)
 from price_compare.sources import idealo, ocuk, pricespy, serpapi
 from price_compare.sources.base import Hit, ParsedOffer
 from price_compare.sources.budget import CallBudget

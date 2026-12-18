@@ -201,6 +201,48 @@ def test_budget_exhaustion_raises(session: Session) -> None:
         adapter.search("stray xbox")
 
 
+def test_catalog_stops_scanning_on_budget_exhaustion(session: Session) -> None:
+    # Budget dies on the second products file: the scan must stop at once.
+    # Swallowing per-chunk (old behaviour) hammered ~70 remaining files with
+    # tracebacks and returned a silently truncated catalog as if complete.
+    client = _client(
+        products={
+            1: ["https://www.eneba.com/xbox-stray-pc-xbox-live-key-united-kingdom"],
+            2: ["https://www.eneba.com/xbox-halo-infinite-xbox-live-key-united-kingdom"],
+        }
+    )
+    adapter = EnebaAdapter(client, CallBudget(session, "eneba", 2))
+    with pytest.raises(BudgetExceeded):
+        adapter.catalog()
+
+
+def test_short_tokens_survive_query_filtering(
+    monkeypatch: pytest.MonkeyPatch, session: Session
+) -> None:
+    # "fc 27" (EA Sports FC 27): the >=2 word filter keeps "fc" — the old
+    # >2 rule degenerated the query to just "27" and matched any slug with it.
+    fc_url = "https://www.eneba.com/ea-sports-fc-27-ultimate-edition-xbox-live-key-united-kingdom"
+    other_url = "https://www.eneba.com/xbox-stray-pc-xbox-live-key-united-kingdom"
+    client = _client(products={1: [fc_url], 2: [other_url]})
+    adapter = EnebaAdapter(client, CallBudget(session, "eneba", 10))
+
+    def stub_fetch(url: str) -> ProductFacts:
+        return ProductFacts(
+            name="stub",
+            url=url,
+            price_minor=2000,
+            currency="GBP",
+            in_stock=True,
+            platform=None,
+            seller_count=1,
+        )
+
+    # Stub the page parse: this test is about slug/word matching, not Apollo HTML.
+    monkeypatch.setattr(adapter, "_fetch_product", stub_fetch)
+    hits = adapter.search("fc 27")
+    assert [h.url for h in hits] == [fc_url]
+
+
 def test_hard_bans_and_host_pinning() -> None:
     adapter = _adapter(_client())
     for bad in (

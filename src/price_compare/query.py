@@ -188,6 +188,32 @@ def run_query(
                     )
                 )
 
-    kept = [r for r in results if _within_budget(intent, r)]
-    kept.sort(key=lambda r: (not r.in_stock, r.price_minor is None, r.price_minor or 0))
-    return QueryOutcome(intent=intent, results=kept[:max_results], errors=errors)
+    # Budget cap first, then the optional LLM relevance rerank (issue #5,
+    # ADR 0004: selection/ordering only — never prices or verdicts). The
+    # reranker returns indices to keep, best match first; None = endpoint
+    # unavailable → merge order stands. Final sort keeps relevance primary
+    # (user decision), then in-stock, then price — stable within each class.
+    within: list[tuple[int, QueryResult]] = [
+        (i, r) for i, r in enumerate(results) if _within_budget(intent, r)
+    ]
+    rank: dict[int, int] = {}
+    if reranker is not None and within:
+        names = [
+            f"{r.product_name}" + (f" — sold by {r.retailer}" if r.retailer else "")
+            for _, r in within
+        ]
+        order = reranker(intent.query_text, names)
+        if order is not None:
+            for pos, within_pos in enumerate(order):
+                if 0 <= within_pos < len(within):
+                    rank[within[within_pos][0]] = pos
+            within = [(i, r) for i, r in within if i in rank]
+    within.sort(
+        key=lambda pair: (
+            rank.get(pair[0], len(rank) + pair[0]),
+            not pair[1].in_stock,
+            pair[1].price_minor is None,
+            pair[1].price_minor or 0,
+        )
+    )
+    return QueryOutcome(intent=intent, results=[r for _, r in within[:max_results]], errors=errors)

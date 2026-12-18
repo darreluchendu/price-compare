@@ -24,6 +24,11 @@ if TYPE_CHECKING:
 _PLAYWRIGHT = None
 _BROWSER: Browser | None = None
 _LOCK = threading.Lock()
+# Sync Playwright connections are NOT thread-safe: run_query fans adapters out
+# one-per-thread, and two threads driving the same browser concurrently corrupt
+# the protocol ("TargetClosedError: Playwright connection closed", issue #6).
+# render() holds this for its whole call so exactly one page is ever driven.
+_RENDER_LOCK = threading.Lock()
 
 LAUNCH_TIMEOUT_MS = 20_000
 GOTO_TIMEOUT_MS = 12_000
@@ -81,16 +86,17 @@ def render(url: str, settle_ms: int = 1_500, wait_for: str | None = None) -> str
     """
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-    browser = get_browser()
-    page = browser.new_page(user_agent=_USER_AGENT)
-    try:
-        page.goto(url, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
-        if wait_for:
-            with contextlib.suppress(PlaywrightTimeoutError):
-                page.wait_for_selector(wait_for, timeout=SELECTOR_TIMEOUT_MS)
-        else:
-            page.wait_for_timeout(settle_ms)
-        return page.content()
-    finally:
-        with contextlib.suppress(Exception):
-            page.close()
+    with _RENDER_LOCK:
+        browser = get_browser()
+        page = browser.new_page(user_agent=_USER_AGENT)
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
+            if wait_for:
+                with contextlib.suppress(PlaywrightTimeoutError):
+                    page.wait_for_selector(wait_for, timeout=SELECTOR_TIMEOUT_MS)
+            else:
+                page.wait_for_timeout(settle_ms)
+            return page.content()
+        finally:
+            with contextlib.suppress(Exception):
+                page.close()

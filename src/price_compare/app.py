@@ -8,7 +8,7 @@ first and any LLM failure degrades silently to the regex intent (ADR 0004/0007).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -177,6 +177,22 @@ def create_app(
             ),
         )
 
+    def relevance_reranker() -> Callable[[str, Sequence[str]], Sequence[int] | None] | None:
+        """Strict LLM relevance filter over token-gated results (issue #5).
+
+        None when disabled or the model is unresolvable — the deterministic
+        gate always runs regardless (ADR 0004).
+        """
+        if not settings.llm_rerank_enabled:
+            return None
+
+        def rerank(query_text: str, names: Sequence[str]) -> Sequence[int] | None:
+            from .llm_edge import rerank_relevant  # lazy: pydantic-ai import cost
+
+            return rerank_relevant(query_text, names, model_name=settings.llm_model)
+
+        return rerank
+
     @app.get("/query", response_class=HTMLResponse)
     def query_page(request: Request, db: DbSession, q: str = "") -> HTMLResponse:
         intent: Intent | None = None
@@ -188,7 +204,7 @@ def create_app(
                 if app.state.adapters is not None
                 else default_adapters(settings, db)
             )
-            outcome = run_query(adapters_to_use, intent)
+            outcome = run_query(adapters_to_use, intent, reranker=relevance_reranker())
             # Persist CallBudget counters (and any stored rows) — a request session
             # that never commits would silently defeat the daily source budgets.
             db.commit()
