@@ -207,6 +207,24 @@ def test_pricespy_offers_for(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Refurbished" in (offers[0].payload_excerpt or "")
 
 
+def test_pricespy_search_strips_price_bleed_from_titles(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = pricespy.PriceSpyAdapter()
+
+    def fake_get(url: str) -> str:
+        if url.endswith("/categories"):
+            return '<html><body><a href="/c/air-fryers">Air Fryers</a></body></html>'
+        return (
+            '<html><body><a href="/product.php?p=77">Ninja Foodi Max Dual Zone'
+            " AF400 9.5L Air Fryer 2470 W£169.00</a></body></html>"
+        )
+
+    monkeypatch.setattr(adapter, "_get", fake_get)
+    hits = adapter.search("air fryer")
+    assert len(hits) == 1
+    assert hits[0].product_name == "Ninja Foodi Max Dual Zone AF400 9.5L Air Fryer 2470 W"
+    assert "£" not in hits[0].product_name
+
+
 # ------------------------------------------------------------------- idealo
 
 

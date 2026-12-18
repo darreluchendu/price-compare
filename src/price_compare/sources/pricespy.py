@@ -128,10 +128,19 @@ class PriceSpyAdapter:
             if not href.startswith("/product.php?p=") or href in seen:
                 continue
             seen.add(href)
-            title = node.text().strip()
+            # Category anchors append the from-price ("…2470 W£169.00"); the
+            # price belongs to the offer row, never to the product name.
+            title = re.split("£", node.text())[0].strip()
             if not title:
                 continue
-            hits.append(Hit(source=self.name, product_name=title, url=_BASE + href, ref=href))
+            hits.append(
+                Hit(
+                    source=self.name,
+                    product_name=re.sub(r"\s+", " ", title),
+                    url=_BASE + href,
+                    ref=href,
+                )
+            )
         return hits
 
     def offers_for(self, hit: Hit) -> list[ParsedOffer]:

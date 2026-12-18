@@ -130,7 +130,9 @@ def test_query_page_ranks_and_applies_price_cap(factory: sessionmaker[Session]) 
     assert "Pricey Shop" not in resp.text
 
 
-def test_query_page_without_cap_keeps_everything(factory: sessionmaker[Session]) -> None:
+def test_query_page_without_cap_keeps_results_and_collapses_sellers(
+    factory: sessionmaker[Session],
+) -> None:
     hit = Hit(source="fake", product_name="Some monitor", url="https://example.com/p")
     offers = [
         ParsedOffer(
@@ -146,7 +148,11 @@ def test_query_page_without_cap_keeps_everything(factory: sessionmaker[Session])
     ]
     resp = _client(factory, [FakeAdapter([hit], offers)]).get("/query", params={"q": "monitor"})
     assert "£250.00" in resp.text
-    assert "£400.00" in resp.text  # no cap stated ⇒ nothing filtered
+    # No cap stated ⇒ nothing dropped for price; but same-product seller offers
+    # collapse to one row (cheapest in stock), so the out-of-stock £400 listing
+    # no longer floods the page as a duplicate.
+    assert "£400.00" not in resp.text
+    assert "Pricey Shop" not in resp.text
 
 
 def test_query_page_shows_platform_chip(factory: sessionmaker[Session]) -> None:

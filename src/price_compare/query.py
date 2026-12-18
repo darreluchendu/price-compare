@@ -154,7 +154,19 @@ def run_query(
             except Exception as exc:
                 error = error or f"hit failed: {type(exc).__name__}: {exc}"
                 continue
-        return parsed, error
+        # One row per product: a marketplace-style source (PriceSpy) lists every
+        # seller's offer for the same product page — collapse them to the best
+        # (in-stock first, then cheapest) instead of flooding the result list.
+        best_per_product: dict[str, tuple[Hit, ParsedOffer]] = {}
+        for hit, offer in parsed:
+            key = f"{adapter.name}|{hit.url}"
+            current = best_per_product.get(key)
+            if current is None or (offer.in_stock, -offer.price_minor) > (
+                current[1].in_stock,
+                -current[1].price_minor,
+            ):
+                best_per_product[key] = (hit, offer)
+        return list(best_per_product.values()), error
 
     with ThreadPoolExecutor(max_workers=max(len(adapters), 1)) as pool:
         futures = [(adapter, pool.submit(work, adapter)) for adapter in adapters]

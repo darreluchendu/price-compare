@@ -75,6 +75,49 @@ def test_zero_price_offer_dropped_unless_query_asks_free() -> None:
     assert len(outcome.results) == 1
 
 
+class _MultiOfferAdapter:
+    """Marketplace-style source: several sellers on one product page."""
+
+    name = "multi"
+
+    def search(self, query: str) -> list[Hit]:
+        return [
+            Hit(
+                source=self.name,
+                product_name="Ninja Foodi Max Dual Zone Air Fryer 9.5L",
+                url="https://example.com/ninja-foodi",
+            )
+        ]
+
+    def offers_for(self, hit: Hit) -> list[ParsedOffer]:
+        def offer(url: str, price: int, in_stock: bool) -> ParsedOffer:
+            return ParsedOffer(
+                source=self.name,
+                retailer="Shop",
+                url=url,
+                price_minor=price,
+                currency="GBP",
+                in_stock=in_stock,
+                evidence_url=hit.url,
+                payload_excerpt="fixture",
+            )
+
+        return [
+            offer("https://shop.example/a", 2500, True),
+            offer("https://shop.example/b", 1500, True),
+            offer("https://shop.example/c", 900, False),
+        ]
+
+
+def test_duplicate_seller_offers_collapse_to_cheapest_in_stock() -> None:
+    outcome = run_query([_MultiOfferAdapter()], Intent(query_text="ninja foodi air fryer"))
+    assert len(outcome.results) == 1
+    # cheapest in-stock wins over both the dearer in-stock offer and the
+    # cheaper out-of-stock one (the old behaviour flooded identical rows).
+    assert outcome.results[0].price_minor == 1500
+    assert outcome.results[0].in_stock is True
+
+
 def test_gate_filters_irrelevant_hits_before_offer_fetch() -> None:
     adapter = _FakeAdapter([SERUM, FITBIT])
     outcome = run_query([adapter], parse_intent("google fitbit air"))
